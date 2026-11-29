@@ -15,16 +15,21 @@ extension AppState {
         return modpacks.first { $0.id == id }
     }
 
+    func resolvedProfile(_ modpack: Modpack) -> Modpack {
+        var profile = modpack
+        profile.entries = ModpackService.resolvedEntries(profile.entries, mods: mods)
+        return profile
+    }
+
     func filteredEntriesForModpack(_ modpack: Modpack) -> [ModpackEntry] {
         // Start with explicit modpack entries
-        var existingIDs = Set(modpack.entries.map(\.uniqueID))
-        var result = modpack.entries
+        var result = ModpackService.resolvedEntries(modpack.entries, mods: mods)
+        var existingIDs = Set(result.map { $0.uniqueID.lowercased() })
 
         // Merge in all installed mods not already in the modpack (as disabled);
         // duplicate on-disk copies of one mod merge to a single entry
         for mod in mods {
-            if !existingIDs.contains(mod.id) {
-                existingIDs.insert(mod.id)
+            if existingIDs.insert(mod.id.lowercased()).inserted {
                 result.append(ModpackEntry(mod: mod, isEnabled: false))
             }
         }
@@ -39,13 +44,14 @@ extension AppState {
         case .enabled: result = result.filter { $0.isEnabled }
         case .disabled: result = result.filter { !$0.isEnabled }
         case .codeMods:
-            let codeModIDs = Set(mods.filter { $0.modType == .codeMod }.map(\.id))
-            result = result.filter { codeModIDs.contains($0.uniqueID) }
+            let codeModIDs = Set(mods.filter { $0.modType == .codeMod }.map { $0.id.lowercased() })
+            result = result.filter { codeModIDs.contains($0.uniqueID.lowercased()) }
         case .contentPacks:
-            let cpIDs = Set(mods.filter { $0.modType == .contentPack }.map(\.id))
-            result = result.filter { cpIDs.contains($0.uniqueID) }
+            let cpIDs = Set(mods.filter { $0.modType == .contentPack }.map { $0.id.lowercased() })
+            result = result.filter { cpIDs.contains($0.uniqueID.lowercased()) }
         case .updates:
-            result = result.filter { modUpdates[$0.uniqueID] != nil }
+            let updatedIDs = Set(modUpdates.keys.map { $0.lowercased() })
+            result = result.filter { updatedIDs.contains($0.uniqueID.lowercased()) }
         }
 
         return result
@@ -55,6 +61,8 @@ extension AppState {
 
     func loadModpacks() {
         modpacks = ModpackService.loadModpacks(settings: settings)
+        let savedID = settings.savedActiveModpackID
+        activeModpackID = modpacks.first { $0.id == savedID }?.id
     }
 
     /// Persists modpacks, surfacing a failure via errorMessage instead of silently
@@ -112,19 +120,19 @@ extension AppState {
         guard !isModpackLoading else { return false }
         isModpackLoading = true
         modpackError = nil
-        defer { isModpackLoading = false }
-        do {
-                // The mass folder moves run off the main thread so a large profile
-                // switch can't beachball the UI. loadMods() then rebuilds `mods` from
-                // disk on the MainActor, discarding the detached in-memory mutations.
-                let currentSettings = settings
-                let snapshot = mods
+        let previousImport = lastImportTask
+        let library = settings.forFileOperations()
+        let task = Task {
+            _ = await previousImport?.value
+            guard settings.gamePath == library.gamePath else { return false }
+            let profile = modpacks.first { $0.id == modpack.id } ?? modpack
+            do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try ModpackService.applyModpack(modpack, mods: snapshot, settings: currentSettings)
+                    let installed = ModDiscoveryService.discoverMods(settings: library)
+                    return try ModpackService.applyModpack(profile, mods: installed, settings: library)
                 }.value
-                activeModpackID = modpack.id
-
-                // Always refresh mods from disk, even if some moves failed
+                library.savedActiveModpackID = profile.id
+                guard settings.gamePath == library.gamePath else { return true }
                 loadMods()
 
                 let enabledCount = mods.filter { !$0.isBuiltIn && $0.isEnabled }.count
@@ -145,6 +153,13 @@ extension AppState {
                 loadMods()
                 return false
             }
+        }
+        profileApplication = task
+        defer {
+            profileApplication = nil
+            isModpackLoading = false
+        }
+        return await task.value
     }
 
     func deleteModpack(_ modpack: Modpack) {
@@ -177,7 +192,7 @@ extension AppState {
             if asZIP {
                 try ModpackService.exportAsZIP(modpack, mods: mods, settings: settings, to: url)
             } else {
-                try ModpackService.exportAsJSON(modpack, to: url)
+                try ModpackService.exportAsJSON(resolvedProfile(modpack), to: url)
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -186,7 +201,7 @@ extension AppState {
 
     func shareModpackAsSMM(_ modpack: Modpack, to url: URL) {
         do {
-            let shareable = ShareableModpack.from(modpack)
+            let shareable = ShareableModpack.from(resolvedProfile(modpack))
             let data = try shareable.toJSON()
             try data.write(to: url, options: .atomic)
         } catch {
@@ -196,7 +211,7 @@ extension AppState {
 
     func copyModpackToClipboard(_ modpack: Modpack) {
         do {
-            let shareable = ShareableModpack.from(modpack)
+            let shareable = ShareableModpack.from(resolvedProfile(modpack))
             let data = try shareable.toJSON()
             guard let json = String(data: data, encoding: .utf8) else { return }
             NSPasteboard.general.clearContents()
@@ -347,53 +362,35 @@ extension AppState {
     func toggleModpackEntry(modpackID: UUID, entryID: String) {
         guard let idx = modpacks.firstIndex(where: { $0.id == modpackID }) else { return }
 
-        if let entryIdx = modpacks[idx].entries.firstIndex(where: { $0.uniqueID == entryID }) {
-            modpacks[idx].entries[entryIdx].isEnabled.toggle()
-        } else if let mod = mods.first(where: { $0.id == entryID }) {
-            // Entry was auto-merged from installed mods — persist it as enabled
-            modpacks[idx].entries.append(ModpackEntry(mod: mod, isEnabled: true))
-        }
-
-        modpacks[idx].updatedAt = Date()
-        persistModpacks()
+        let entries = ModpackService.resolvedEntries(modpacks[idx].entries, mods: mods)
+        let entry = entries.first { $0.uniqueID.caseInsensitiveCompare(entryID) == .orderedSame }
+        batchToggleModpackEntries(modpackID: modpackID, entryIDs: [entryID], enabled: !(entry?.isEnabled ?? false))
     }
 
     func removeModpackEntry(modpackID: UUID, entryID: String) {
-        guard let idx = modpacks.firstIndex(where: { $0.id == modpackID }) else { return }
-        modpacks[idx].entries.removeAll { $0.uniqueID == entryID }
-        modpacks[idx].updatedAt = Date()
-        persistModpacks()
+        batchRemoveModpackEntries(modpackID: modpackID, entryIDs: [entryID])
     }
 
     func batchToggleModpackEntries(modpackID: UUID, entryIDs: Set<String>, enabled: Bool) {
         guard let idx = modpacks.firstIndex(where: { $0.id == modpackID }) else { return }
-        for entryID in entryIDs {
-            if let entryIdx = modpacks[idx].entries.firstIndex(where: { $0.uniqueID == entryID }) {
-                modpacks[idx].entries[entryIdx].isEnabled = enabled
-            }
+        var ids = Set(entryIDs.map { $0.lowercased() })
+        var entries = ModpackService.resolvedEntries(modpacks[idx].entries, mods: mods)
+        for i in entries.indices where ids.remove(entries[i].uniqueID.lowercased()) != nil {
+            entries[i].isEnabled = enabled
         }
+        for mod in mods where ids.remove(mod.id.lowercased()) != nil {
+            entries.append(ModpackEntry(mod: mod, isEnabled: enabled))
+        }
+        modpacks[idx].entries = entries
         modpacks[idx].updatedAt = Date()
         persistModpacks()
     }
 
-    func removeModFromAllModpacks(_ modID: String) {
-        var changed = false
-        for i in modpacks.indices {
-            let before = modpacks[i].entries.count
-            modpacks[i].entries.removeAll { $0.uniqueID == modID }
-            if modpacks[i].entries.count != before {
-                modpacks[i].updatedAt = Date()
-                changed = true
-            }
-        }
-        if changed {
-            persistModpacks()
-        }
-    }
-
     func batchRemoveModpackEntries(modpackID: UUID, entryIDs: Set<String>) {
         guard let idx = modpacks.firstIndex(where: { $0.id == modpackID }) else { return }
-        modpacks[idx].entries.removeAll { entryIDs.contains($0.uniqueID) }
+        let ids = Set(entryIDs.map { $0.lowercased() })
+        modpacks[idx].entries = ModpackService.resolvedEntries(modpacks[idx].entries, mods: mods)
+            .filter { !ids.contains($0.uniqueID.lowercased()) }
         modpacks[idx].updatedAt = Date()
         persistModpacks()
     }
@@ -406,21 +403,4 @@ extension AppState {
         modpacks[idx].updatedAt = Date()
         persistModpacks()
     }
-
-    func addModsToModpack(_ modpackID: UUID, mods modsToAdd: [Mod]) {
-        guard let index = modpacks.firstIndex(where: { $0.id == modpackID }) else { return }
-        for mod in modsToAdd {
-            // Mods are being explicitly added to this profile, so enable them. Update
-            // an existing entry to enabled rather than skipping it.
-            if let existingIdx = modpacks[index].entries.firstIndex(where: {
-                $0.uniqueID.caseInsensitiveCompare(mod.id) == .orderedSame
-            }) {
-                modpacks[index].entries[existingIdx].isEnabled = true
-            } else {
-                modpacks[index].entries.append(ModpackEntry(mod: mod, isEnabled: true))
-            }
-        }
-        persistModpacks()
-    }
-
 }

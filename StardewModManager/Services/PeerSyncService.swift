@@ -116,23 +116,26 @@ class PeerSyncService: NSObject, ObservableObject {
         browser.invitePeer(peer, to: session, withContext: nil, timeout: 30)
     }
 
-    func sendModpack(_ modpack: ShareableModpack) {
-        guard let session, !session.connectedPeers.isEmpty else {
+    func sendModpack(_ modpack: ShareableModpack) -> Bool {
+        guard let session, let peer = connectedPeer else {
             connectionState = .error("No connected peer")
-            return
+            return false
         }
         do {
             let data = try modpack.toJSON()
-            try session.send(data, toPeers: session.connectedPeers, with: .reliable)
+            try session.send(data, toPeers: [peer], with: .reliable)
+            return true
         } catch {
             connectionState = .error("Send failed: \(error.localizedDescription)")
+            return false
         }
     }
 
     // MARK: - File Transfer
 
     func sendMods(zipURL: URL) {
-        guard let session, let peer = session.connectedPeers.first else {
+        guard let session, let peer = connectedPeer else {
+            try? FileManager.default.removeItem(at: zipURL)
             transferState = .error("No connected peer")
             return
         }
@@ -141,6 +144,7 @@ class PeerSyncService: NSObject, ObservableObject {
         transferProgress = 0
 
         let progress = session.sendResource(at: zipURL, withName: "mods-transfer.zip", toPeer: peer) { [weak self] error in
+            try? FileManager.default.removeItem(at: zipURL)
             Task { @MainActor in
                 guard let self else { return }
                 self.progressObservation = nil
@@ -269,7 +273,11 @@ extension PeerSyncService: MCSessionDelegate {
         Task { @MainActor in
             progressObservation = nil
             transferState = .importing
-            onModsReceived?(stableURL)
+            if let onModsReceived, self.session === session {
+                onModsReceived(stableURL)
+            } else {
+                try? FileManager.default.removeItem(at: stableURL)
+            }
         }
     }
 }

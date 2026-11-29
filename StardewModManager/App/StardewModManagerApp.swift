@@ -27,9 +27,11 @@ struct StardewModManagerApp: App {
                 .sheet(isPresented: .init(
                     get: { appState.showModpackPicker },
                     set: { appState.showModpackPicker = $0 }
-                )) {
-                    NXMModpackPickerSheet(importedMods: appState.pendingNXMMods, suggestedModpackName: appState.pendingNXMSuggestedName)
-                        .environment(appState)
+                ), onDismiss: appState.finishNexusPicker) {
+                    if let download = appState.nexusDownloads.first {
+                        NXMModpackPickerSheet(names: download.names)
+                            .environment(appState)
+                    }
                 }
                 .sheet(isPresented: .init(
                     get: { appState.showWebDownloadSheet },

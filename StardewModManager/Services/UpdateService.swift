@@ -11,7 +11,7 @@ struct AppUpdate {
 enum UpdateService {
     /// The exact asset name the release pipeline (build-app.sh) uploads. The updater
     /// matches this by name so a stray extra .zip on a release can't be installed by mistake.
-    private static let expectedAssetName = "Stardew Mod Manager.zip"
+    private static let expectedAssetName = "Stardew.Mod.Manager.zip"
 
     /// Gate for hard signature enforcement.
     ///
@@ -93,18 +93,9 @@ enum UpdateService {
 
         guard isNewer(latestVersion, than: currentVersion) else { return nil }
 
-        // Match the release asset by its exact expected name; only fall back to the first
-        // .zip if the pipeline's asset isn't present (and log so the mismatch is visible).
         let assets = release.assets ?? []
-        let zip: GitHubRelease.Asset?
-        if let exact = assets.first(where: { $0.name == expectedAssetName }) {
-            zip = exact
-        } else if let fallback = assets.first(where: { $0.name.hasSuffix(".zip") }) {
-            NSLog("[UpdateService] No asset named \"\(expectedAssetName)\" on release \(latestVersion); falling back to first .zip asset \"\(fallback.name)\".")
-            zip = fallback
-        } else {
-            zip = nil
-        }
+        let zip = assets.first { $0.name == expectedAssetName }
+            ?? assets.first { $0.name == "Stardew Mod Manager.zip" }
 
         return AppUpdate(
             version: latestVersion,

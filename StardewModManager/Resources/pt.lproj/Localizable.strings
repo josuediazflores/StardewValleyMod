@@ -288,7 +288,7 @@
 "onboarding_skip" = "Pular";
 "onboarding_get_started" = "Começar";
 "onboarding_game_dir" = "Selecione a pasta do Stardew Valley";
-"onboarding_game_dir_hint" = "Navegue até a pasta que contém o StardewModdingAPI";
+"onboarding_game_dir_hint" = "Navegue até a pasta que contém o Stardew Valley.dll";
 
 /* Configurações */
 "settings_general" = "Geral";

@@ -288,7 +288,7 @@
 "onboarding_skip" = "跳过";
 "onboarding_get_started" = "开始使用";
 "onboarding_game_dir" = "选择 Stardew Valley 游戏目录";
-"onboarding_game_dir_hint" = "导航至包含 StardewModdingAPI 的文件夹";
+"onboarding_game_dir_hint" = "导航至包含 Stardew Valley.dll 的文件夹";
 
 /* 设置 */
 "settings_general" = "通用";

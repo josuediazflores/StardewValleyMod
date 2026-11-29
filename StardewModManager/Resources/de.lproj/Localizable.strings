@@ -288,7 +288,7 @@
 "onboarding_skip" = "Überspringen";
 "onboarding_get_started" = "Los geht's";
 "onboarding_game_dir" = "Stardew Valley-Spielverzeichnis auswählen";
-"onboarding_game_dir_hint" = "Navigiere zum Ordner, der StardewModdingAPI enthält";
+"onboarding_game_dir_hint" = "Navigiere zum Ordner, der Stardew Valley.dll enthält";
 
 /* Einstellungen */
 "settings_general" = "Allgemein";

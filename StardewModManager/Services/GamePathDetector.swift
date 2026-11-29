@@ -13,41 +13,27 @@ enum GamePathDetector {
     ]
 
     static func detect() -> String? {
-        let fm = FileManager.default
-
-        // Check standard Steam paths
-        for path in standardPaths {
-            let expanded = NSString(string: path).expandingTildeInPath
-            let smapiPath = (expanded as NSString).appendingPathComponent("StardewModdingAPI")
-            if fm.isExecutableFile(atPath: smapiPath) {
-                return expanded
-            }
-        }
-
-        // Try parsing libraryfolders.vdf for additional Steam library locations
+        var paths = standardPaths.map { NSString(string: $0).expandingTildeInPath }
         let vdfPath = NSString(string: "~/Library/Application Support/Steam/steamapps/libraryfolders.vdf").expandingTildeInPath
         if let vdfContents = try? String(contentsOfFile: vdfPath, encoding: .utf8) {
-            let paths = parseLibraryFolders(vdf: vdfContents)
-            for libraryPath in paths {
-                let gamePath = (libraryPath as NSString).appendingPathComponent(
-                    "steamapps/common/Stardew Valley/Contents/MacOS"
-                )
-                let smapiPath = (gamePath as NSString).appendingPathComponent("StardewModdingAPI")
-                if fm.isExecutableFile(atPath: smapiPath) {
-                    return gamePath
-                }
+            paths += parseLibraryFolders(vdf: vdfContents).map {
+                ($0 as NSString).appendingPathComponent("steamapps/common/Stardew Valley/Contents/MacOS")
             }
         }
+        let games = paths.compactMap { gameDirectory(at: $0) }
+        let modded = games.first { FileManager.default.isExecutableFile(atPath: $0.appending(path: "StardewModdingAPI").path) }
+        return (modded ?? games.first)?.path
+    }
 
-        // Fallback: return standard path even without SMAPI (game may be installed but not SMAPI)
-        for path in standardPaths {
-            let expanded = NSString(string: path).expandingTildeInPath
-            if fm.fileExists(atPath: expanded) {
-                return expanded
+    /// Both Steam's game folder and a standalone .app can wrap the actual game in Contents/MacOS.
+    static func gameDirectory(at path: String) -> URL? {
+        guard !path.isEmpty else { return nil }
+        let selected = URL(filePath: path, directoryHint: .isDirectory)
+        return [selected, selected.appending(path: "Contents/MacOS")].first { directory in
+            ["Stardew Valley.dll", "Stardew Valley.deps.json"].allSatisfy { name in
+                (try? directory.appending(path: name).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
             }
         }
-
-        return nil
     }
 
     private static func parseLibraryFolders(vdf: String) -> [String] {

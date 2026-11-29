@@ -36,69 +36,115 @@ function Find-Game {
     Err "Path not found: $manual"
 }
 
+function Install-Smapi($gameDir) {
+    $temp = Join-Path $env:TEMP ('smapi_' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $temp | Out-Null
+    try {
+        $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/Pathoschild/SMAPI/releases/latest'
+        $version = $release.tag_name -replace '^v', ''
+        $asset = $release.assets | Where-Object { $_.name -ceq "SMAPI-$version-installer.zip" } | Select-Object -First 1
+        if (-not $asset) { throw 'Could not find the official SMAPI installer ZIP.' }
+        $zip = Join-Path $temp 'smapi.zip'
+        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
+        Expand-Archive -LiteralPath $zip -DestinationPath $temp
+        $installer = Join-Path $temp "SMAPI $version installer\internal\windows\SMAPI.Installer.exe"
+        & $installer --install --no-prompt --game-path $gameDir
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $gameDir 'StardewModdingAPI.exe') -PathType Leaf) -or
+            -not (Test-Path -LiteralPath (Join-Path $gameDir 'StardewModdingAPI.deps.json') -PathType Leaf)) {
+            throw 'SMAPI installation did not finish.'
+        }
+        Ok 'SMAPI installed'
+    }
+    finally {
+        Remove-Item -LiteralPath $temp -Recurse -Force
+    }
+}
+
+function Install-ModPack($archive, $modsDir) {
+    $stage = $modsDir + '.smm-setup'
+    $backup = $null
+    if (Test-Path -LiteralPath $modsDir) {
+        $current = Get-Item -LiteralPath $modsDir -Force
+        if (-not $current.PSIsContainer -or ($current.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Mods must be a regular directory.'
+        }
+    }
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    try {
+        $new = Join-Path $stage 'new'
+        $extracted = Join-Path $stage 'extracted'
+        New-Item -ItemType Directory -Path $new | Out-Null
+        Expand-Archive -LiteralPath $archive -DestinationPath $extracted
+        $entries = @(Get-ChildItem -LiteralPath $extracted -Force -Recurse)
+        if ($entries | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
+            throw 'Mod archive contains a link.'
+        }
+        if (Test-Path -LiteralPath $modsDir) {
+            Get-ChildItem -LiteralPath $modsDir -Force | Where-Object {
+                -not $_.PSIsContainer -or $_.Name -in 'ConsoleCommands', 'SaveBackup'
+            } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $new -Recurse -Force }
+        }
+
+        $count = 0
+        foreach ($manifest in $entries | Where-Object { -not $_.PSIsContainer -and $_.Name -eq 'manifest.json' }) {
+            $folder = $manifest.Directory
+            $dest = Join-Path $new $folder.Name
+            if (Test-Path -LiteralPath $dest) {
+                if ($folder.Name -in 'ConsoleCommands', 'SaveBackup') { continue }
+                throw "Duplicate mod folder: $($folder.Name)"
+            }
+            # Windows PowerShell 5.1's JSON reader rejects comments used in SMAPI manifests.
+            # Match quoted strings as whole tokens to preserve URLs, escapes and punctuation.
+            $json = Get-Content -LiteralPath $manifest.FullName -Raw -Encoding UTF8
+            $keepStrings = { param($match) if ($match.Value.StartsWith('"')) { return $match.Value }; return ' ' }
+            $json = [regex]::Replace($json, '"(?:\\.|[^"\\])*"|//[^\r\n]*|/\*[\s\S]*?\*/', $keepStrings)
+            $json = [regex]::Replace($json, '"(?:\\.|[^"\\])*"|,(?=\s*[\]}])', $keepStrings)
+            $metadata = ConvertFrom-Json -InputObject $json
+            if ($metadata.UniqueID -isnot [string] -or [string]::IsNullOrWhiteSpace($metadata.UniqueID)) {
+                throw "Missing or invalid UniqueID in $($manifest.FullName)"
+            }
+            Copy-Item -LiteralPath $folder.FullName -Destination $dest -Recurse -Force
+            $count++
+        }
+        if ($count -eq 0) { throw 'The archive contains no installable mods.' }
+
+        if (Test-Path -LiteralPath $modsDir) {
+            $backup = $modsDir + '_backup_' + (Get-Date -Format yyyyMMdd_HHmmss) + '_' + [guid]::NewGuid()
+            [IO.Directory]::Move($modsDir, $backup)
+        }
+        [IO.Directory]::Move($new, $modsDir)
+        if ($backup) { Ok "Previous mods backed up to $backup" }
+    }
+    finally {
+        if ($backup -and [IO.Directory]::Exists($backup) -and -not [IO.Directory]::Exists($modsDir)) {
+            [IO.Directory]::Move($backup, $modsDir)
+        }
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
+}
+
 function Cmd-Setup {
     Write-Host ''
     Write-Host 'Stardew Valley Mod Setup - Windows' -ForegroundColor Cyan
     Write-Host '=========================================='
 
     Log 'Looking for Stardew Valley...'
-    $gameDir = Find-Game
+    $gameDir = (Get-Item -LiteralPath (Find-Game)).FullName
     $modsDir = Join-Path $gameDir 'Mods'
     Ok "Found at: $gameDir"
 
     Log 'Checking for SMAPI...'
     $smapiExe = Join-Path $gameDir 'StardewModdingAPI.exe'
 
-    if (Test-Path $smapiExe) {
+    if (-not (Test-Path -LiteralPath (Join-Path $gameDir 'Stardew Valley.dll') -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $gameDir 'Stardew Valley.deps.json') -PathType Leaf)) {
+        throw 'Select the Stardew Valley game folder containing Stardew Valley.dll.'
+    }
+    if ((Test-Path -LiteralPath $smapiExe -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $gameDir 'StardewModdingAPI.deps.json') -PathType Leaf)) {
         Ok 'SMAPI is already installed'
-    }
-    else {
-        Log 'Downloading latest SMAPI...'
-        $tmpDir = Join-Path $env:TEMP ('stardew_setup_' + (Get-Random))
-        New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
-
-        $releaseJson = Invoke-RestMethod -Uri 'https://api.github.com/repos/Pathoschild/SMAPI/releases/latest'
-        $asset = $releaseJson.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1
-        if (-not $asset) { Err 'Could not find SMAPI download URL. Install manually from https://smapi.io' }
-        $smapiUrl = $asset.browser_download_url
-
-        $outerZip = Join-Path $tmpDir 'smapi_outer.zip'
-        Log "Downloading from: $smapiUrl"
-        Invoke-WebRequest -Uri $smapiUrl -OutFile $outerZip -UseBasicParsing
-
-        $outerExtract = Join-Path $tmpDir 'smapi_outer'
-        Expand-Archive -Path $outerZip -DestinationPath $outerExtract -Force
-
-        $innerZip = Get-ChildItem -Path $outerExtract -Filter '*.zip' -Recurse | Select-Object -First 1
-        if ($innerZip) {
-            Log 'Extracting inner SMAPI installer...'
-            $smapiDir = Join-Path $tmpDir 'smapi'
-            Expand-Archive -Path $innerZip.FullName -DestinationPath $smapiDir -Force
-        }
-        else {
-            $smapiDir = $outerExtract
-        }
-
-        $installer = Get-ChildItem -Path $smapiDir -Filter 'install on Windows.bat' -Recurse | Select-Object -First 1
-        if ($installer) {
-            Log 'Running SMAPI installer...'
-            Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c "' + $installer.FullName + '"') -Wait
-            Ok 'SMAPI installed - follow any prompts that appeared'
-        }
-        else {
-            Warn 'Could not find SMAPI installer automatically.'
-            Write-Host "  SMAPI extracted to: $smapiDir" -ForegroundColor Yellow
-            Write-Host '  Run install on Windows.bat from that folder manually.'
-            Read-Host 'Press Enter after installing SMAPI'
-        }
-
-        if (Test-Path $smapiExe) {
-            Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    }
-
-    if (-not (Test-Path $modsDir)) {
-        New-Item -ItemType Directory -Path $modsDir -Force | Out-Null
+    } else {
+        Install-Smapi $gameDir
     }
 
     $gdownCmd = Get-Command gdown -ErrorAction SilentlyContinue
@@ -142,36 +188,13 @@ function Cmd-Setup {
     New-Item -ItemType Directory -Path $tmpDir2 -Force | Out-Null
     $zipPath = Join-Path $tmpDir2 'mods.zip'
 
-    & gdown "https://drive.google.com/uc?id=$GDRIVE_FILE_ID" -O $zipPath
-    if (-not (Test-Path $zipPath)) { Err 'Download failed.' }
-    Ok 'Download complete'
-
-    $existingMods = Get-ChildItem -Path $modsDir -Directory -ErrorAction SilentlyContinue
-    if ($existingMods -and $existingMods.Count -gt 0) {
-        $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
-        $backupDir = $modsDir + '_backup_' + $ts
-        Warn "Backing up existing mods to: $backupDir"
-        Copy-Item -Path $modsDir -Destination $backupDir -Recurse
+    try {
+        & gdown "https://drive.google.com/uc?id=$GDRIVE_FILE_ID" -O $zipPath
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $zipPath -PathType Leaf)) { throw 'Mod pack download failed.' }
+        Install-ModPack $zipPath $modsDir
     }
-
-    Log 'Clearing old mods...'
-    Get-ChildItem -Path $modsDir -Directory | Where-Object {
-        $_.Name -ne 'ConsoleCommands' -and $_.Name -ne 'SaveBackup'
-    } | ForEach-Object {
-        Remove-Item $_.FullName -Recurse -Force
-    }
-
-    Log 'Extracting mods...'
-    $extractDir = Join-Path $tmpDir2 'mods_extracted'
-    Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
-
-    $manifests = Get-ChildItem -Path $extractDir -Filter 'manifest.json' -Recurse -Depth 6
-    foreach ($manifest in $manifests) {
-        $modFolder = $manifest.Directory
-        $modName = $modFolder.Name
-        $destPath = Join-Path $modsDir $modName
-        Copy-Item -Path $modFolder.FullName -Destination $destPath -Recurse -Force
-        Ok "Installed: $modName"
+    finally {
+        Remove-Item -LiteralPath $tmpDir2 -Recurse -Force
     }
 
     Write-Host ''
@@ -188,7 +211,6 @@ function Cmd-Setup {
     Write-Host '  To play: powershell -ExecutionPolicy Bypass -File stardew-mods.ps1 play' -ForegroundColor White
     Write-Host ''
 
-    Remove-Item -Path $tmpDir2 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 function Cmd-Play {

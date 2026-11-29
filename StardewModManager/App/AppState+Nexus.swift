@@ -49,89 +49,32 @@ extension AppState {
                     ModManagementService.peekModNames(from: zipURL)
                 }.value
 
-                pendingNXMZipURL = zipURL
-                pendingNXMModNames = names.isEmpty ? ["Downloaded mod"] : names
-                pendingNXMSuggestedName = names.count > 1 ? names.first : nil
-                showModpackPicker = true
+                stageNexusDownload(zipURL, names: names)
             } catch {
                 errorMessage = "NXM download failed: \(error.localizedDescription)"
             }
         }
     }
 
-    /// Installs the staged NXM zip off the main thread, applying the resulting `mods`
-    /// mutations back on the MainActor. Leaves `pendingNXMMods` set to the installed
-    /// mods so the modpack-targeting callers can act on them after awaiting.
-    private func performPendingNXMInstall() async {
-        guard let zipURL = pendingNXMZipURL else { return }
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            let currentSettings = settings
-            let existing = mods
-            let result = try await Task.detached(priority: .userInitiated) {
-                try ModManagementService.importMod(from: zipURL, settings: currentSettings, existingMods: existing)
-            }.value
-            try? FileManager.default.removeItem(at: zipURL)
-            for newMod in result.mods {
-                mods.removeAll { $0.id == newMod.id }
-                mods.append(newMod)
-            }
-            mods.sort { $0.manifest.name.localizedCaseInsensitiveCompare($1.manifest.name) == .orderedAscending }
-            DependencyResolver.resolveAll(mods: mods)
-            pendingNXMMods = result.mods
-            addNewModsToActiveModpack(result.mods)
-            if !result.failures.isEmpty {
-                let names = result.failures.prefix(3).map(\.name).joined(separator: ", ")
-                let suffix = result.failures.count > 3 ? ", …" : ""
-                showToast("\(result.failures.count) mod\(result.failures.count == 1 ? "" : "s") failed to install: \(names)\(suffix)", type: .warning)
-            }
-        } catch {
-            errorMessage = "Failed to install mod: \(error.localizedDescription)"
-        }
-        pendingNXMZipURL = nil
-        pendingNXMModNames = []
+    func stageNexusDownload(_ url: URL, names: [String]) {
+        nexusDownloads.append(StagedNexusDownload(url: url, names: names))
+        if nexusDownloads.count == 1 { showModpackPicker = true }
     }
 
-    func installPendingNXMToCurrentProfile() {
-        Task { await performPendingNXMInstall() }
-    }
-
-    func installPendingNXMToModpack(_ modpackID: UUID) {
-        // Install to current profile first, then add to modpack
+    func installPendingNexusDownload(to destination: ImportDestination) {
+        guard let download = nexusDownloads.first, !download.accepted else { return }
+        nexusDownloads[0].accepted = true
         Task {
-            await performPendingNXMInstall()
-            if !pendingNXMMods.isEmpty {
-                addModsToModpack(modpackID, mods: pendingNXMMods)
-            }
-            pendingNXMMods = []
+            defer { try? FileManager.default.removeItem(at: download.url) }
+            await importFiles(from: [download.url], to: destination)
         }
     }
 
-    func installPendingNXMToNewModpack(name: String) {
-        Task {
-            await performPendingNXMInstall()
-            if !pendingNXMMods.isEmpty {
-                createModpackFromCurrentState(name: name, description: "Created from NXM download")
-                if let newPack = modpacks.last {
-                    // Clear entries and only add the downloaded mods
-                    if let idx = modpacks.firstIndex(where: { $0.id == newPack.id }) {
-                        modpacks[idx].entries = pendingNXMMods.map { ModpackEntry(mod: $0, isEnabled: true) }
-                        persistModpacks()
-                    }
-                }
-            }
-            pendingNXMMods = []
-        }
-    }
-
-    func cancelPendingNXM() {
-        if let zipURL = pendingNXMZipURL {
-            try? FileManager.default.removeItem(at: zipURL)
-        }
-        pendingNXMZipURL = nil
-        pendingNXMModNames = []
-        pendingNXMSuggestedName = nil
+    func finishNexusPicker() {
+        guard !nexusDownloads.isEmpty else { return }
+        let download = nexusDownloads.removeFirst()
+        if !download.accepted { try? FileManager.default.removeItem(at: download.url) }
+        showModpackPicker = !nexusDownloads.isEmpty
     }
 
     // MARK: - Import from Nexus URL
@@ -217,10 +160,7 @@ extension AppState {
                 ModManagementService.peekModNames(from: zipURL)
             }.value
 
-            pendingNXMZipURL = zipURL
-            pendingNXMModNames = names.isEmpty ? ["Downloaded mod"] : names
-            pendingNXMSuggestedName = names.count > 1 ? names.first : nil
-            showModpackPicker = true
+            stageNexusDownload(zipURL, names: names)
         } catch NexusAPIError.premiumRequired {
             openWebDownloadSheet(modId: modId, modName: "Mod #\(modId)")
         } catch {
@@ -361,31 +301,12 @@ extension AppState {
             if names.count > 1 {
                 // Multi-mod: show modpack picker instead of silently installing
                 isNexusLoading = false
-                pendingNXMZipURL = zipURL
-                pendingNXMModNames = names
-                pendingNXMSuggestedName = names.first
-                showModpackPicker = true
+                stageNexusDownload(zipURL, names: names)
                 return
             }
 
-            let currentSettings = settings
-            let existing = mods
-            let result = try await Task.detached(priority: .userInitiated) {
-                try ModManagementService.importMod(from: zipURL, settings: currentSettings, existingMods: existing)
-            }.value
-            try? FileManager.default.removeItem(at: zipURL)
-
-            for newMod in result.mods {
-                mods.removeAll { $0.id == newMod.id }
-                mods.append(newMod)
-            }
-            mods.sort { $0.manifest.name.localizedCaseInsensitiveCompare($1.manifest.name) == .orderedAscending }
-            DependencyResolver.resolveAll(mods: mods)
-            if !result.failures.isEmpty {
-                let names = result.failures.prefix(3).map(\.name).joined(separator: ", ")
-                let suffix = result.failures.count > 3 ? ", …" : ""
-                showToast("\(result.failures.count) mod\(result.failures.count == 1 ? "" : "s") failed to install: \(names)\(suffix)", type: .warning)
-            }
+            defer { try? FileManager.default.removeItem(at: zipURL) }
+            await importFiles(from: [zipURL])
         } catch NexusAPIError.premiumRequired {
             isNexusLoading = false
             openWebDownloadSheet(modId: modId, modName: "Mod #\(modId)")

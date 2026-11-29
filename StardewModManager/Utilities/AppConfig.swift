@@ -7,6 +7,7 @@ enum DefaultsKey {
     static let enableSounds = "enableSounds"
     static let appLanguage = "appLanguage"
     static let gamePath = "gamePath"
+    static let activeModpacks = "activeModpacksByGamePath"
     static let hasCompletedOnboarding = "hasCompletedOnboarding"
     static let showSMAPIConsole = "showSMAPIConsole"
 

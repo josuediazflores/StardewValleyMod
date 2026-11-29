@@ -52,7 +52,7 @@ final class ModManagementServiceTests: StardewTestCase {
 
     /// Enabling a mod into a slot already occupied by a folder with the SAME
     /// uniqueID must not destroy the occupant's user config. The occupant is moved
-    /// aside to recoverable trash staging (never overwritten in place) and its
+    /// aside until the move succeeds and its
     /// config.json is carried forward onto the moved-in copy.
     func testEnableOntoSameIDOccupantPreservesConfig() throws {
         // Incoming copy in Mods_Disabled — ships NO config of its own, but has a
@@ -85,10 +85,6 @@ final class ModManagementServiceTests: StardewTestCase {
         XCTAssertEqual(parsedUniqueID(at: dest), "cool.mod")
         XCTAssertFalse(exists(disabledDir.appending(path: "CoolMod")))
         XCTAssertTrue(incoming.isEnabled)
-        // Note on "recoverable": the occupant is moved to trash staging (not hard
-        // deleted) so its config survives; preserveDisplacedConfig then carries that
-        // config forward and clears the staging copy, so the surviving config.json
-        // above is the observable proof the occupant was not destructively removed.
     }
 
     // MARK: - collisionSafeDestination: DIFFERENT uniqueID (Phase 2b)
@@ -178,7 +174,8 @@ final class ModManagementServiceTests: StardewTestCase {
             isEnabled: false
         )
 
-        let staged = try ModManagementService.trashMod(enabledCopy)
+        let staged = try ModManagementService.trashMod(enabledCopy, settings: settings)
+        defer { ModManagementService.emptyTrash(stagingURLs: [staged]) }
 
         // Trashed folder gone from its original location...
         XCTAssertFalse(exists(modsDir.appending(path: "Dup")))
@@ -206,9 +203,108 @@ final class ModManagementServiceTests: StardewTestCase {
             isEnabled: true
         )
 
-        try ModManagementService.deleteMod(disabledCopy)
+        try ModManagementService.deleteMod(disabledCopy, settings: settings)
 
         XCTAssertFalse(exists(disabledDir.appending(path: "Dup")))
         XCTAssertTrue(exists(modsDir.appending(path: "Dup")))
+    }
+    func testLooseLibraryManifestsAreIgnoredWhileNestedModsRemainUsable() throws {
+        for root in [modsDir, disabledDir] {
+            try writeManifest(in: root, uniqueID: "loose.mod", name: "Loose")
+        }
+        let nested = try installMod(baseDir: modsDir, folderName: "Nested", uniqueID: "nested.mod", isEnabled: true, subfolder: "Crops")
+        let discovered = ModDiscoveryService.discoverMods(settings: settings)
+        XCTAssertEqual(discovered.map(\.id), [nested.id])
+        XCTAssertEqual(discovered.first?.subfolder, "Crops")
+        let archiveFolder = try installMod(baseDir: tempDir, folderName: "Download", uniqueID: "loose.mod", isEnabled: true)
+        XCTAssertEqual(ModFolderScanner.findModFolders(in: archiveFolder.folderURL), [archiveFolder.folderURL])
+
+        for root in [modsDir, disabledDir] {
+            let manifest = try XCTUnwrap(ManifestParser.parse(at: root.appending(path: "manifest.json")))
+            let stale = Mod(manifest: manifest, folderName: root.lastPathComponent, folderURL: root, isEnabled: root == modsDir)
+            XCTAssertThrowsError(try ModManagementService.enableMod(stale, settings: settings))
+            XCTAssertThrowsError(try ModManagementService.disableMod(stale, settings: settings))
+            XCTAssertThrowsError(try ModManagementService.deleteMod(stale, settings: settings))
+            XCTAssertThrowsError(try ModManagementService.trashMod(stale, settings: settings))
+            XCTAssertThrowsError(try ModManagementService.importMod(from: root, settings: settings))
+            XCTAssertThrowsError(try ModManagementService.importMod(from: archiveFolder.folderURL, settings: settings, existingMods: [stale]))
+            XCTAssertTrue(exists(nested.folderURL))
+            XCTAssertTrue(exists(root.appending(path: "manifest.json")))
+        }
+
+        let original = nested.folderURL
+        let staged = try ModManagementService.trashMod(nested, settings: settings)
+        defer { ModManagementService.emptyTrash(stagingURLs: [staged]) }
+        XCTAssertThrowsError(try ModManagementService.restoreFromTrash(stagingURL: staged, to: modsDir, settings: settings))
+        XCTAssertTrue(exists(staged))
+        try ModManagementService.restoreFromTrash(stagingURL: staged, to: original, settings: settings)
+        XCTAssertTrue(exists(original))
+    }
+
+    func testNestedMovePreservesLegacySettingsAndKeepsConflictingConfigurations() throws {
+        let flat = try installMod(baseDir: modsDir, folderName: "Test", uniqueID: "test.mod", isEnabled: true, extraFiles: ["config.json": "custom"])
+        let nested = try installMod(baseDir: disabledDir, folderName: "Test", uniqueID: "test.mod", isEnabled: false, subfolder: "Group")
+        try ModManagementService.enableMod(nested, settings: settings)
+        XCTAssertFalse(exists(flat.folderURL))
+        XCTAssertEqual(read(nested.folderURL.appending(path: "config.json")), "custom")
+
+        let otherFlat = try installMod(baseDir: disabledDir, folderName: "Test", uniqueID: "test.mod", isEnabled: false, extraFiles: ["config.json": "other"])
+        try ModManagementService.disableMod(nested, settings: settings)
+        XCTAssertFalse(exists(otherFlat.folderURL))
+        XCTAssertEqual(read(nested.folderURL.appending(path: "config.json")), "custom")
+        XCTAssertEqual(read(nested.folderURL.appending(path: "config.previous.json")), "other")
+
+        let update = try installMod(baseDir: tempDir, folderName: "Update", uniqueID: "test.mod", isEnabled: true)
+        let updated = try ModManagementService.importMod(from: update.folderURL, settings: settings, existingMods: [nested])
+        let location = try XCTUnwrap(updated.mods.first?.folderURL)
+        XCTAssertEqual(read(location.appending(path: "config.json")), "custom")
+        XCTAssertEqual(read(location.appending(path: "config.previous.json")), "other")
+    }
+
+    func testFailedNestedMoveLeavesBothDestinationCopiesIntact() throws {
+        let incoming = try installMod(baseDir: disabledDir, folderName: "Game", uniqueID: "game.mod", isEnabled: false, subfolder: "Group")
+        let flat = try installMod(baseDir: modsDir, folderName: "Game", uniqueID: "game.mod", isEnabled: true, extraFiles: ["config.json": "flat settings"])
+        let occupant = try installMod(baseDir: modsDir, folderName: "Game", uniqueID: "game.mod", isEnabled: true, subfolder: "Group", extraFiles: ["config.json": "nested settings"])
+        try FileManager.default.removeItem(at: incoming.folderURL)
+        XCTAssertThrowsError(try ModManagementService.enableMod(incoming, settings: settings))
+        XCTAssertEqual(read(flat.folderURL.appending(path: "config.json")), "flat settings")
+        XCTAssertEqual(read(occupant.folderURL.appending(path: "config.json")), "nested settings")
+    }
+
+    func testInactiveProfileImportsNewModsDisabledAndKeepsAnExistingModsState() throws {
+        let download = try installMod(baseDir: tempDir, folderName: "Download", uniqueID: "test.mod", isEnabled: true)
+        let result = try ModManagementService.importMod(from: download.folderURL, settings: settings, enableNewMods: false)
+        let imported = try XCTUnwrap(result.mods.first)
+        XCTAssertFalse(imported.isEnabled)
+        XCTAssertTrue(exists(disabledDir.appending(path: "Download/manifest.json")))
+        XCTAssertFalse(exists(modsDir.appending(path: "Download")))
+
+        try ModManagementService.enableMod(imported, settings: settings)
+        let updated = try ModManagementService.importMod(from: download.folderURL, settings: settings, existingMods: [imported], enableNewMods: false)
+        XCTAssertEqual(updated.mods.first?.isEnabled, true)
+        XCTAssertTrue(exists(modsDir.appending(path: "Download/manifest.json")))
+    }
+
+    @MainActor
+    func testDeletingCopiesAndUndoPreserveCollectionMembership() throws {
+        let active = try installMod(baseDir: modsDir, folderName: "A", uniqueID: "mod.a", isEnabled: true, updateKeys: ["Nexus:123"])
+        let duplicate = try installMod(baseDir: disabledDir, folderName: "A", uniqueID: "mod.a", isEnabled: false, updateKeys: ["Nexus:123"])
+        let sibling = try installMod(baseDir: modsDir, folderName: "B", uniqueID: "mod.b", isEnabled: true, updateKeys: ["Nexus:123"])
+        let collection = ModpackEntry(uniqueID: "nexus:123", name: "Collection", version: nil, nexusModID: 123, nexusFileID: nil, isEnabled: true)
+        let state = AppState(settings: settings)
+        state.mods = [active, duplicate, sibling]
+        state.modpacks = [makeModpack(entries: [collection])]
+        state.softDeleteMod(duplicate)
+        let firstDeletion = try XCTUnwrap(state.pendingDeletions.first)
+        defer { state.finalizeDeletion(id: firstDeletion.id) }
+        XCTAssertEqual(state.modpacks[0].entries, [collection])
+
+        state.softDeleteMod(active)
+        let lastDeletion = try XCTUnwrap(state.pendingDeletions.last)
+        defer { state.finalizeDeletion(id: lastDeletion.id) }
+        XCTAssertEqual(state.modpacks[0].entries.map(\.uniqueID), [sibling.id])
+        state.undoDelete(id: lastDeletion.id)
+        XCTAssertEqual(Set(state.modpacks[0].entries.map(\.uniqueID)), [active.id, sibling.id])
+        XCTAssertTrue(exists(active.folderURL))
     }
 }

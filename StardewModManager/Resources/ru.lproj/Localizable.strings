@@ -288,7 +288,7 @@
 "onboarding_skip" = "Пропустить";
 "onboarding_get_started" = "Начать";
 "onboarding_game_dir" = "Выберите папку игры Stardew Valley";
-"onboarding_game_dir_hint" = "Перейдите к папке, содержащей StardewModdingAPI";
+"onboarding_game_dir_hint" = "Перейдите к папке, содержащей Stardew Valley.dll";
 
 /* Настройки */
 "settings_general" = "Основные";

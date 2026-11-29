@@ -140,4 +140,100 @@ final class ApplyModpackTests: StardewTestCase {
         XCTAssertTrue(result.missing.isEmpty)
         XCTAssertTrue(result.failures.isEmpty)
     }
+    func testCollectionComponentsApplyAndRoundTripAsSeparateMods() throws {
+        let core = try installMod(baseDir: modsDir, folderName: "Core", uniqueID: "example.Core",
+                                  isEnabled: true, updateKeys: ["Nexus:42"])
+        let pack = try installMod(baseDir: disabledDir, folderName: "Pack", uniqueID: "example.Pack",
+                                  isEnabled: false, updateKeys: ["Nexus:42"])
+        let listing = ModpackEntry(uniqueID: "nexus:42", name: "Example", version: nil,
+                                   nexusModID: 42, nexusFileID: 100, isEnabled: true)
+        let profile = makeModpack(entries: [listing])
+        let result = try ModpackService.applyModpack(profile, mods: [core, pack], settings: settings)
+        XCTAssertTrue(core.isEnabled && pack.isEnabled)
+        XCTAssertTrue(result.missing.isEmpty && result.failures.isEmpty)
+
+        let archive = tempDir.appending(path: "export.zip")
+        try ModpackService.exportAsZIP(profile, mods: [core, pack], settings: settings, to: archive)
+        settings.gamePath = tempDir.appending(path: "Receiver").path(percentEncoded: false)
+        let (received, installed) = try ModpackService.importFromZIP(at: archive, settings: settings)
+        XCTAssertEqual(Set(installed.map(\.id)), Set([core.id, pack.id]))
+        XCTAssertEqual(Set(received.entries.filter(\.isEnabled).map(\.uniqueID)), Set([core.id, pack.id]))
+        let applied = try ModpackService.applyModpack(received, mods: installed, settings: settings)
+        XCTAssertTrue(applied.missing.isEmpty && applied.failures.isEmpty)
+        XCTAssertTrue(installed.allSatisfy(\.isEnabled))
+    }
+
+    func testLegacyCollectionRespectsExplicitComponentOverride() throws {
+        let core = try installMod(baseDir: modsDir, folderName: "Core", uniqueID: "a.Core",
+                                  isEnabled: true, updateKeys: ["Nexus:42"])
+        let optional = try installMod(baseDir: modsDir, folderName: "Optional", uniqueID: "a.Optional",
+                                      isEnabled: true, updateKeys: ["Nexus:42"])
+        let legacy = ModpackEntry(uniqueID: "", name: "Example", version: nil,
+                                  nexusModID: 42, nexusFileID: 100, isEnabled: true)
+        let override = ModpackEntry(uniqueID: "A.OPTIONAL", name: "Optional", version: nil,
+                                    nexusModID: 42, nexusFileID: nil, isEnabled: false)
+        let result = try ModpackService.applyModpack(makeModpack(entries: [legacy, override]),
+                                                     mods: [core, optional], settings: settings)
+        XCTAssertTrue(result.failures.isEmpty && result.missing.isEmpty)
+        XCTAssertTrue(core.isEnabled)
+        XCTAssertFalse(optional.isEnabled)
+    }
+
+    func testMissingConcreteComponentDoesNotSelectAnotherFromSameListing() throws {
+        let installed = try installMod(baseDir: modsDir, folderName: "Sibling", uniqueID: "a.Sibling",
+                                       isEnabled: true, updateKeys: ["Nexus:42"])
+        let missing = ModpackEntry(uniqueID: "a.Missing", name: "Missing", version: nil,
+                                   nexusModID: 42, nexusFileID: nil, isEnabled: true)
+        let profile = makeModpack(entries: [missing])
+        let result = try ModpackService.applyModpack(profile, mods: [installed], settings: settings)
+        XCTAssertEqual(result.missing.map(\.uniqueID), [missing.uniqueID])
+        XCTAssertFalse(installed.isEnabled)
+        let archive = tempDir.appending(path: "backup.zip")
+        try Data("previous backup".utf8).write(to: archive)
+        XCTAssertThrowsError(try ModpackService.exportAsZIP(profile, mods: [installed], settings: settings, to: archive))
+        XCTAssertEqual(read(archive), "previous backup")
+    }
+
+    func testCollectionMetadataUsesTheCopySelectedForExport() throws {
+        let old = try installMod(baseDir: disabledDir, folderName: "Old", uniqueID: "Example.Mod", version: "1.0.0", isEnabled: false, updateKeys: ["Nexus:42"])
+        let current = try installMod(baseDir: modsDir, folderName: "Current", uniqueID: "example.mod", version: "2.0.0", isEnabled: true, updateKeys: ["Nexus:42"])
+        let listing = ModpackEntry(uniqueID: "nexus:42", name: "Listing", version: nil, nexusModID: 42, nexusFileID: 100, isEnabled: true)
+        let resolved = ModpackService.resolvedEntries([listing], mods: [old, current])
+        XCTAssertEqual(resolved.count, 1)
+        XCTAssertEqual(resolved.first?.name, "Current")
+        XCTAssertEqual(resolved.first?.version, "2.0.0")
+
+        try ModManagementService.disableMod(current, settings: settings)
+        let archive = tempDir.appending(path: "versions.zip")
+        try ModpackService.exportAsZIP(makeModpack(entries: [listing]), mods: [old, current], settings: settings, to: archive)
+        settings.gamePath = tempDir.appending(path: "Receiver").path(percentEncoded: false)
+        let (received, installed) = try ModpackService.importFromZIP(at: archive, settings: settings)
+        XCTAssertEqual(received.entries.first?.version, "2.0.0")
+        XCTAssertEqual(installed.first?.manifest.version, received.entries.first?.version)
+    }
+
+    @MainActor
+    func testSharingACollectionPreservesAnExplicitlyDisabledComponent() throws {
+        let core = try installMod(baseDir: modsDir, folderName: "Core", uniqueID: "Example.Core", isEnabled: true, updateKeys: ["Nexus:42"])
+        let pack = try installMod(baseDir: modsDir, folderName: "Pack", uniqueID: "Example.Pack", isEnabled: true, updateKeys: ["Nexus:42"])
+        let listing = ModpackEntry(uniqueID: "nexus:42", name: "Listing", version: nil, nexusModID: 42, nexusFileID: nil, isEnabled: true)
+        let profile = makeModpack(entries: [listing, ModpackEntry(mod: pack, isEnabled: false)])
+        let state = AppState(settings: settings)
+        state.mods = [core, pack]
+
+        let smm = tempDir.appending(path: "shared.smm")
+        state.shareModpackAsSMM(profile, to: smm)
+        let received = try ShareableModpack.fromJSON(Data(contentsOf: smm)).toModpack()
+        XCTAssertEqual(received.entries.map(\.uniqueID), [core.id])
+        let applied = try ModpackService.applyModpack(received, mods: state.mods, settings: settings)
+        XCTAssertTrue(applied.failures.isEmpty && applied.missing.isEmpty)
+        XCTAssertTrue(core.isEnabled)
+        XCTAssertFalse(pack.isEnabled)
+
+        let json = tempDir.appending(path: "shared.json")
+        state.exportModpack(profile, asZIP: false, to: json)
+        let allEntries = try ModpackService.importFromJSON(at: json).entries
+        XCTAssertEqual(allEntries.filter(\.isEnabled).map(\.uniqueID), [core.id])
+        XCTAssertEqual(allEntries.filter { !$0.isEnabled }.map(\.uniqueID), [pack.id])
+    }
 }

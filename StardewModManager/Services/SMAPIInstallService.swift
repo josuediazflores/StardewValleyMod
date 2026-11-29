@@ -19,7 +19,10 @@ enum SMAPIInstallService {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw SMAPIInstallError.fetchFailed
         }
+        return try parseRelease(data)
+    }
 
+    static func parseRelease(_ data: Data) throws -> Release {
         struct GitHubRelease: Decodable {
             let tagName: String
             let assets: [Asset]?
@@ -43,8 +46,12 @@ enum SMAPIInstallService {
         let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
         let version = release.tagName.hasPrefix("v") ? String(release.tagName.dropFirst()) : release.tagName
 
-        guard let asset = release.assets?.first(where: { $0.name.hasSuffix(".zip") }),
-              let downloadURL = URL(string: asset.browserDownloadUrl) else {
+        // GitHub also lists a double-zipped variant of the same release.
+        let installerName = "SMAPI-\(version)-installer.zip"
+        guard let asset = release.assets?.first(where: { $0.name == installerName }),
+              let downloadURL = URL(string: asset.browserDownloadUrl),
+              downloadURL.scheme == "https", downloadURL.host == "github.com",
+              downloadURL.pathComponents == ["/", "Pathoschild", "SMAPI", "releases", "download", release.tagName, installerName] else {
             throw SMAPIInstallError.noDownloadURL
         }
 
@@ -52,90 +59,75 @@ enum SMAPIInstallService {
     }
 
     static func downloadAndInstall(to gamePath: String) async throws {
+        guard let gameDir = GamePathDetector.gameDirectory(at: gamePath) else {
+            throw SMAPIInstallError.invalidGameDirectory
+        }
         let release = try await fetchLatestRelease()
-        let fm = FileManager.default
-
-        // Download the installer zip
         let (tempZipURL, response) = try await URLSession.shared.download(from: release.downloadURL)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+        defer { try? FileManager.default.removeItem(at: tempZipURL) }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw SMAPIInstallError.downloadFailed
         }
+        try install(archive: tempZipURL, releaseVersion: release.version, gameDirectory: gameDir)
+    }
 
+    static func install(archive: URL, releaseVersion: String, gameDirectory: URL) throws {
+        let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appending(path: "SMAPIInstall-\(UUID().uuidString)")
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempDir) }
 
-        defer {
-            try? fm.removeItem(at: tempDir)
-            try? fm.removeItem(at: tempZipURL)
-        }
-
-        // Extract with ditto (preserves executable permissions)
-        let extract = Process()
-        extract.executableURL = URL(filePath: "/usr/bin/ditto")
-        extract.arguments = ["-xk", tempZipURL.path(percentEncoded: false), tempDir.path(percentEncoded: false)]
-        try extract.run()
-        extract.waitUntilExit()
-
-        guard extract.terminationStatus == 0 else {
-            throw SMAPIInstallError.extractFailed
-        }
-
-        // Find internal/macOS directory in the extracted contents
-        guard let macOSDir = findInternalMacOSDir(in: tempDir) else {
+        try ArchiveService.extract(archive, to: tempDir)
+        let macOSDir = tempDir.appending(path: "SMAPI \(releaseVersion) installer/internal/macOS")
+        let installer = macOSDir.appending(path: "SMAPI.Installer")
+        guard fm.isExecutableFile(atPath: installer.path),
+              fm.fileExists(atPath: macOSDir.appending(path: "install.dat").path) else {
             throw SMAPIInstallError.installFilesNotFound
         }
 
-        // Copy SMAPI files into game directory using ditto (merges without deleting existing files)
-        let copy = Process()
-        copy.executableURL = URL(filePath: "/usr/bin/ditto")
-        copy.arguments = [macOSDir.path(percentEncoded: false), gamePath]
-        try copy.run()
-        copy.waitUntilExit()
+        // The macOS .command wrapper ignores arguments. The installer itself accepts
+        // an explicit game path and performs the launcher backup and dependency setup.
+        let process = Process()
+        process.executableURL = installer
+        process.currentDirectoryURL = macOSDir
+        process.arguments = ["--install", "--no-prompt", "--game-path", gameDirectory.path]
+        var environment = ProcessInfo.processInfo.environment
+        environment["TMPDIR"] = tempDir.path
+        process.environment = environment
+        process.standardInput = FileHandle.nullDevice
+        let log = Pipe()
+        process.standardOutput = log
+        process.standardError = log
+        try process.run()
+        let output = log.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
 
-        guard copy.terminationStatus == 0 else {
-            throw SMAPIInstallError.copyFailed
+        // Some installer errors return exit code zero. Check for the installed runtime too.
+        guard process.terminationStatus == 0,
+              fm.isExecutableFile(atPath: gameDirectory.appending(path: "StardewModdingAPI").path),
+              fm.fileExists(atPath: gameDirectory.appending(path: "StardewModdingAPI.deps.json").path) else {
+            let details = String(decoding: output.suffix(1500), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw SMAPIInstallError.installFailed(details)
         }
-
-        // Verify SMAPI executable is in place
-        let smapiPath = URL(filePath: gamePath).appending(path: "StardewModdingAPI").path(percentEncoded: false)
-        guard fm.isExecutableFile(atPath: smapiPath) else {
-            throw SMAPIInstallError.verificationFailed
-        }
-    }
-
-    /// Recursively search for the `internal/macOS` directory in the extracted SMAPI installer
-    private static func findInternalMacOSDir(in baseDir: URL) -> URL? {
-        let fm = FileManager.default
-        guard let enumerator = fm.enumerator(at: baseDir, includingPropertiesForKeys: [.isDirectoryKey],
-                                              options: [.skipsHiddenFiles]) else { return nil }
-
-        for case let url as URL in enumerator {
-            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            if isDir && url.lastPathComponent == "macOS" && url.deletingLastPathComponent().lastPathComponent == "internal" {
-                return url
-            }
-        }
-        return nil
     }
 
     enum SMAPIInstallError: LocalizedError {
         case fetchFailed
         case noDownloadURL
         case downloadFailed
-        case extractFailed
+        case invalidGameDirectory
         case installFilesNotFound
-        case copyFailed
-        case verificationFailed
+        case installFailed(String)
 
         var errorDescription: String? {
             switch self {
             case .fetchFailed: return "Could not fetch SMAPI release info from GitHub."
-            case .noDownloadURL: return "No download URL found in the latest SMAPI release."
+            case .noDownloadURL: return "The latest SMAPI release has no matching installer archive."
             case .downloadFailed: return "Failed to download the SMAPI installer."
-            case .extractFailed: return "Failed to extract the SMAPI installer."
+            case .invalidGameDirectory: return "Choose the Stardew Valley game folder containing Stardew Valley.dll."
             case .installFilesNotFound: return "Could not find SMAPI install files in the downloaded archive."
-            case .copyFailed: return "Failed to copy SMAPI files to the game directory."
-            case .verificationFailed: return "SMAPI was not found after installation — files may not have copied correctly."
+            case .installFailed(let details):
+                return details.isEmpty ? "The SMAPI installer did not finish successfully." : "SMAPI installation failed.\n\(details)"
             }
         }
     }

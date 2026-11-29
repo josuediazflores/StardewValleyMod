@@ -3,23 +3,9 @@ import SwiftUI
 struct NXMModpackPickerSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
-    let importedMods: [Mod]
-    var suggestedModpackName: String?
-
+    let names: [String]
     @State private var showNewModpackField = false
     @State private var newModpackName = ""
-
-    private var isMultiMod: Bool {
-        appState.pendingNXMModNames.count > 1
-    }
-
-    private var modNames: String {
-        let names = appState.pendingNXMModNames
-        if names.isEmpty {
-            return importedMods.map(\.manifest.name).joined(separator: ", ")
-        }
-        return names.joined(separator: ", ")
-    }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -32,18 +18,24 @@ struct NXMModpackPickerSheet: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Color.textDark)
 
+            if !names.isEmpty {
+                Text(names.joined(separator: ", "))
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(2)
+            }
+
             Text(L.s("nxm_where_install"))
                 .font(.system(size: 13))
                 .foregroundStyle(Color.textMedium)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
 
-            if isMultiMod {
+            if names.count > 1 {
                 HStack(spacing: 6) {
                     Image(systemName: "square.stack.3d.up")
                         .font(.system(size: 11))
                         .foregroundStyle(Color.stardewPurple)
-                    Text(L.s("nxm_contains_mods", appState.pendingNXMModNames.count))
+                    Text(L.s("nxm_contains_mods", names.count))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.stardewPurple)
                 }
@@ -62,7 +54,7 @@ struct NXMModpackPickerSheet: View {
                 VStack(spacing: 6) {
                     // Current Profile option
                     Button {
-                        appState.installPendingNXMToCurrentProfile()
+                        appState.installPendingNexusDownload(to: .current)
                         dismiss()
                     } label: {
                         HStack(spacing: 10) {
@@ -93,7 +85,7 @@ struct NXMModpackPickerSheet: View {
                     // Existing modpacks
                     ForEach(appState.modpacks.filter { $0.source != .currentProfile }) { modpack in
                         Button {
-                            appState.installPendingNXMToModpack(modpack.id)
+                            appState.installPendingNexusDownload(to: .profile(modpack.id))
                             dismiss()
                         } label: {
                             HStack(spacing: 10) {
@@ -104,7 +96,7 @@ struct NXMModpackPickerSheet: View {
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(Color.textDark)
                                 Spacer()
-                                Text(L.s("modpack_mods_count", modpack.entries.count))
+                                Text(L.s("modpack_mods_count", appState.resolvedProfile(modpack).entries.count))
                                     .font(.system(size: 11))
                                     .foregroundStyle(Color.textMuted)
                             }
@@ -181,7 +173,6 @@ struct NXMModpackPickerSheet: View {
             Color.stardewDivider.opacity(0.3).frame(height: 1)
 
             Button {
-                appState.cancelPendingNXM()
                 dismiss()
             } label: {
                 Text(L.s("common_cancel"))
@@ -194,7 +185,7 @@ struct NXMModpackPickerSheet: View {
         .frame(width: 420)
         .background(Color.parchment)
         .onAppear {
-            if let suggested = suggestedModpackName {
+            if names.count > 1, let suggested = names.first {
                 showNewModpackField = true
                 newModpackName = suggested
             }
@@ -204,7 +195,7 @@ struct NXMModpackPickerSheet: View {
     private func createAndInstall() {
         let name = newModpackName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        appState.installPendingNXMToNewModpack(name: name)
+        appState.installPendingNexusDownload(to: .newProfile(name))
         dismiss()
     }
 }

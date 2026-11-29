@@ -12,34 +12,29 @@ enum ModFolderScanner {
     ///   - fm: FileManager to use.
     /// - Returns: The parent directory of each qualifying `manifest.json`, in
     ///   enumeration order.
-    static func findModFolders(in dir: URL, excluding: [String] = [], fm: FileManager = .default) -> [URL] {
-        var result: [URL] = []
-
-        guard let enumerator = fm.enumerator(
-            at: dir,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else { return result }
-
-        var manifestParentDirs: Set<String> = []
-
-        for case let fileURL as URL in enumerator {
-            guard fileURL.lastPathComponent == "manifest.json" else { continue }
-            let parentDir = fileURL.deletingLastPathComponent()
-            let parentPath = parentDir.path(percentEncoded: false)
-
-            // Skip excluded folders (e.g. backups) before they can be recorded.
-            if excluding.contains(where: { parentPath.contains($0) }) { continue }
-
-            // Avoid adding nested mod folders that are children of already-found mods.
-            // Use a path-boundary check so a sibling whose name merely shares a prefix
-            // (e.g. "Mods" vs "Mods_backup") isn't mistaken for a child.
-            if manifestParentDirs.contains(where: { parentPath.hasPrefix($0 + "/") && parentPath != $0 }) { continue }
-
-            manifestParentDirs.insert(parentPath)
-            result.append(parentDir)
+    static func findModFolders(in dir: URL, includeRoot: Bool = true, excluding: [String] = [], fm: FileManager = .default) -> [URL] {
+        func containsManifest(_ folder: URL) -> Bool {
+            fm.fileExists(atPath: folder.appending(path: "manifest.json").path(percentEncoded: false))
         }
 
+        if includeRoot, containsManifest(dir) { return [dir] }
+        guard let enumerator = fm.enumerator(
+            at: dir,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+
+        var result: [URL] = []
+        for case let folder as URL in enumerator {
+            guard let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isDirectory == true, values.isSymbolicLink != true else { continue }
+            if excluding.contains(where: { folder.path(percentEncoded: false).contains($0) }) {
+                enumerator.skipDescendants()
+            } else if containsManifest(folder) {
+                result.append(folder)
+                enumerator.skipDescendants()
+            }
+        }
         return result
     }
 }

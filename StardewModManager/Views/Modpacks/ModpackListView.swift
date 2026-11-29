@@ -213,6 +213,7 @@ struct ModpackListView: View {
                         .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .disabled(appState.isImporting || appState.isModpackLoading)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -419,9 +420,11 @@ struct CompareModpacksSheet: View {
                 }
             }
 
-            if let a = modpackA, let b = modpackB {
-                let enabledA = Set(a.entries.filter(\.isEnabled).map(\.uniqueID))
-                let enabledB = Set(b.entries.filter(\.isEnabled).map(\.uniqueID))
+            if let modpackA, let modpackB {
+                let a = appState.resolvedProfile(modpackA)
+                let b = appState.resolvedProfile(modpackB)
+                let enabledA = Set(a.entries.filter(\.isEnabled).map { $0.uniqueID.lowercased() })
+                let enabledB = Set(b.entries.filter(\.isEnabled).map { $0.uniqueID.lowercased() })
                 let inBoth = enabledA.intersection(enabledB)
                 let onlyA = enabledA.subtracting(enabledB)
                 let onlyB = enabledB.subtracting(enabledA)
@@ -479,7 +482,7 @@ struct CompareModpacksSheet: View {
 
     private func sortedNames(ids: Set<String>, from a: Modpack, _ b: Modpack) -> [String] {
         let allEntries = a.entries + b.entries
-        let nameMap = Dictionary(allEntries.map { ($0.uniqueID, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let nameMap = Dictionary(allEntries.map { ($0.uniqueID.lowercased(), $0.name) }, uniquingKeysWith: { first, _ in first })
         return ids.map { nameMap[$0] ?? $0 }.sorted()
     }
 

@@ -157,14 +157,8 @@ actor NexusAPIService {
             throw NexusAPIError.networkError("Download failed with status \(httpResponse.statusCode)")
         }
 
-        let fileName = response.suggestedFilename ?? "mod_download.zip"
-        let destURL = destinationDir.appending(path: fileName)
-
-        let fm = FileManager.default
-        if fm.fileExists(atPath: destURL.path(percentEncoded: false)) {
-            try fm.removeItem(at: destURL)
-        }
-        try fm.moveItem(at: tempURL, to: destURL)
+        let destURL = destinationDir.appending(path: "nexus_\(UUID().uuidString).zip")
+        try FileManager.default.moveItem(at: tempURL, to: destURL)
 
         return destURL
     }

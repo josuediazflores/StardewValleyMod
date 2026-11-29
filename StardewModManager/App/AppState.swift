@@ -37,7 +37,7 @@ final class AppState {
 
     let selectedJunimoName = junimoNames.randomElement()!
 
-    var settings = AppSettings()
+    let settings: AppSettings
     var mods: [Mod] = []
     var sidebarSelection: SidebarItem? = .modpacks
     var selectedModID: String?
@@ -45,6 +45,9 @@ final class AppState {
     var filterMode: ModFilter = .all
     var sortOption: ModSortOption = .name
     var isLoading = false
+    @ObservationIgnored var profileApplication: Task<Bool, Never>?
+    @ObservationIgnored var lastImportTask: Task<ImportResult, Never>?
+    @ObservationIgnored var outstandingImports = 0
     var isImporting = false
     var showImportPicker = false
     var errorMessage: String?
@@ -66,10 +69,12 @@ final class AppState {
 
     // NXM protocol state
     var showModpackPicker = false
-    var pendingNXMMods: [Mod] = []
-    var pendingNXMZipURL: URL?
-    var pendingNXMModNames: [String] = []
-    var pendingNXMSuggestedName: String?
+    struct StagedNexusDownload {
+        let url: URL
+        let names: [String]
+        var accepted = false
+    }
+    var nexusDownloads: [StagedNexusDownload] = []
 
     // Web download sheet state
     var showWebDownloadSheet = false
@@ -97,7 +102,9 @@ final class AppState {
 
     // Modpack state
     var modpacks: [Modpack] = []
-    var activeModpackID: UUID?
+    var activeModpackID: UUID? {
+        didSet { settings.savedActiveModpackID = activeModpackID }
+    }
     var selectedModpackID: UUID?
     var isModpackLoading = false
     var modpackError: String?
@@ -118,7 +125,8 @@ final class AppState {
 
     var pendingDeletions: [PendingDeletion] = []
 
-    init() {
+    init(settings: AppSettings = AppSettings()) {
+        self.settings = settings
         // Feed the Nexus API key to the actor from one place: push the current key now (loaded
         // from the Keychain by AppSettings) and again whenever it changes, so the individual
         // request paths don't each have to re-push it before every call.
@@ -193,7 +201,8 @@ final class AppState {
         mods.removeAll {
             $0 !== mod
                 && $0.id.caseInsensitiveCompare(mod.id) == .orderedSame
-                && !fm.fileExists(atPath: $0.folderURL.path(percentEncoded: false))
+                && ($0.folderURL.standardizedFileURL.path == mod.folderURL.standardizedFileURL.path
+                    || !fm.fileExists(atPath: $0.folderURL.path(percentEncoded: false)))
         }
     }
 

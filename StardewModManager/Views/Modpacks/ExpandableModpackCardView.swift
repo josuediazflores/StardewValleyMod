@@ -102,10 +102,11 @@ struct ExpandableModpackCardView: View {
 
             sourceBadge
 
-            let enabledCount = modpack.entries.filter(\.isEnabled).count
-            Text(enabledCount == modpack.entries.count
-                 ? L.s("modpack_mods_count", modpack.entries.count)
-                 : "\(enabledCount)/\(modpack.entries.count) mods")
+            let entries = appState.resolvedProfile(modpack).entries
+            let enabledCount = entries.filter(\.isEnabled).count
+            Text(enabledCount == entries.count
+                 ? L.s("modpack_mods_count", entries.count)
+                 : "\(enabledCount)/\(entries.count) mods")
                 .font(.stardew(size: 14))
                 .foregroundStyle(Color.textMuted)
 
@@ -212,7 +213,7 @@ struct ExpandableModpackCardView: View {
         let entries = searchText.isEmpty ? allEntries : allEntries.filter {
             $0.name.localizedCaseInsensitiveContains(searchText)
         }
-        let installedIDs = Set(appState.mods.map(\.id))
+        let installedIDs = Set(appState.mods.map { $0.id.lowercased() })
 
         if entries.isEmpty {
             Text(L.s("modpack_no_mods"))
@@ -223,7 +224,7 @@ struct ExpandableModpackCardView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(entries.enumerated()), id: \.element.uniqueID) { index, entry in
-                        let isInstalled = installedIDs.contains(entry.uniqueID)
+                        let isInstalled = installedIDs.contains(entry.uniqueID.lowercased())
 
                         HStack(spacing: 8) {
                             if isBatchMode {
@@ -309,7 +310,10 @@ struct ExpandableModpackCardView: View {
     // MARK: - Batch Action Bar
 
     private var batchActionBar: some View {
-        HStack(spacing: 10) {
+        let allIDs = Set(appState.filteredEntriesForModpack(modpack).filter {
+            searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText)
+        }.map(\.uniqueID))
+        return HStack(spacing: 10) {
             Text(L.s("modpack_selected_count", selectedEntryIDs.count))
                 .font(.stardew(size: 13))
                 .foregroundStyle(Color.textDark)
@@ -317,14 +321,13 @@ struct ExpandableModpackCardView: View {
             Spacer()
 
             Button {
-                let allIDs = Set(modpack.entries.map(\.uniqueID))
                 if selectedEntryIDs == allIDs {
                     selectedEntryIDs.removeAll()
                 } else {
                     selectedEntryIDs = allIDs
                 }
             } label: {
-                Text(selectedEntryIDs.count == modpack.entries.count ? L.s("modpack_deselect_all") : L.s("modpack_select_all"))
+                Text(selectedEntryIDs == allIDs ? L.s("modpack_deselect_all") : L.s("modpack_select_all"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.accentGold)
             }

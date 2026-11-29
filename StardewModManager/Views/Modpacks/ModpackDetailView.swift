@@ -114,11 +114,12 @@ struct ModpackDetailView: View {
 
                 // Mod entries
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L.s("modpack_detail_mods", modpack.entries.count))
+                    let entries = ModpackService.resolvedEntries(modpack.entries, mods: appState.mods)
+                    Text(L.s("modpack_detail_mods", entries.count))
                         .font(.stardew(size: 18))
                         .foregroundStyle(Color.textDark)
 
-                    ForEach(modpack.entries) { entry in
+                    ForEach(entries) { entry in
                         modEntryRow(entry)
                     }
                 }
@@ -255,10 +256,9 @@ struct ModpackDetailView: View {
     }
 
     private func entryStatus(_ entry: ModpackEntry) -> EntryStatus {
-        if let mod = appState.mods.first(where: { $0.manifest.uniqueID == entry.uniqueID }) {
-            return mod.isEnabled ? .installedEnabled : .installedDisabled
-        }
-        return .missing
+        let copies = appState.mods.filter { $0.id.caseInsensitiveCompare(entry.uniqueID) == .orderedSame }
+        if copies.contains(where: \.isEnabled) { return .installedEnabled }
+        return copies.isEmpty ? .missing : .installedDisabled
     }
 
     @ViewBuilder

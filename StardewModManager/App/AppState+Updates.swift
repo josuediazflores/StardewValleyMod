@@ -11,11 +11,13 @@ extension AppState {
             return
         }
         guard !isSMAPIInstalling else { return }
+        let gamePath = settings.gamePath
         isSMAPIInstalling = true
         smapiInstallError = nil
         Task {
             do {
-                try await SMAPIInstallService.downloadAndInstall(to: settings.gamePath)
+                try await SMAPIInstallService.downloadAndInstall(to: gamePath)
+                if settings.gamePath == gamePath { loadMods() }
                 showToast("SMAPI installed!", type: .success)
                 SoundService.play(.bigSelect)
             } catch {

@@ -52,101 +52,173 @@ extension AppState {
         guard let activeID = activeModpackID,
               let idx = modpacks.firstIndex(where: { $0.id == activeID }) else { return }
 
-        if let entryIdx = modpacks[idx].entries.firstIndex(where: { $0.uniqueID == mod.id }) {
-            modpacks[idx].entries[entryIdx].isEnabled = isEnabled
-        } else {
-            modpacks[idx].entries.append(ModpackEntry(mod: mod, isEnabled: isEnabled))
-        }
-        modpacks[idx].updatedAt = Date()
+        modpacks[idx].entries = ModpackService.resolvedEntries(modpacks[idx].entries, mods: mods)
+        Self.updateEntry(in: &modpacks[idx], mod: mod, enabled: isEnabled)
         persistModpacks()
+    }
+
+    private static func updateEntry(in profile: inout Modpack, mod: Mod, enabled: Bool) {
+        let existing = profile.entries.firstIndex {
+            $0.uniqueID.caseInsensitiveCompare(mod.id) == .orderedSame
+        }
+        let entry = ModpackEntry(mod: mod, isEnabled: enabled, nexusFileID: existing.flatMap {
+            profile.entries[$0].nexusFileID
+        })
+        if let existing {
+            profile.entries[existing] = entry
+        } else {
+            profile.entries.append(entry)
+        }
+        profile.updatedAt = Date()
+    }
+
+    enum ImportDestination {
+        case current
+        case profile(UUID)
+        case newProfile(String)
     }
 
     // MARK: - Import
 
-    /// Imports mods off the main thread so a large (hundreds-of-MB) archive can't
-    /// beachball the UI: the heavy extraction + recursive copy run on a detached
-    /// executor and `mods` is only mutated back on the MainActor after each await.
     func importMods(from urls: [URL]) {
-        guard !isImporting else { return }
+        Task { await importFiles(from: urls) }
+    }
 
-        // A source that lives in our own temp dir (e.g. a peer-transfer zip) can be
-        // deleted by the caller the instant this method returns, which would race the
-        // background read. Take ownership of those synchronously with an O(1) move so
-        // the detached import reads a copy the caller can't pull out from under it.
-        // User-picked files are left in place and read under a held security scope;
-        // their callers never delete them.
-        let fm = FileManager.default
-        let tempBase = fm.temporaryDirectory.resolvingSymlinksInPath().path(percentEncoded: false)
-        var sources: [(url: URL, isOwnedCopy: Bool)] = []
-        for url in urls {
-            let resolved = url.resolvingSymlinksInPath().path(percentEncoded: false)
-            if resolved.hasPrefix(tempBase) {
-                let staged = fm.temporaryDirectory.appending(path: "import_\(UUID().uuidString)_\(url.lastPathComponent)")
-                if (try? fm.moveItem(at: url, to: staged)) != nil {
-                    sources.append((staged, true))
-                    continue
-                }
+    /// Importers borrow their source URLs. The owner can remove a downloaded archive after
+    /// awaiting this result. Serializing requests also lets each see the previous install.
+    @discardableResult
+    func importFiles(from urls: [URL], to destination: ImportDestination = .current) async -> ImportResult {
+        let previous = lastImportTask
+        let applying = profileApplication
+        let library = settings.gamePath
+        let task = Task {
+            _ = await previous?.value
+            _ = await applying?.value
+            guard settings.gamePath == library else {
+                return ImportResult(mods: [], failures: [ImportFailure(name: "Game folder", reason: "The selected game folder changed.")])
             }
-            sources.append((url, false))
+            return await performImport(from: urls, to: destination)
         }
-
+        lastImportTask = task
+        outstandingImports += 1
         isImporting = true
         isLoading = true
-        let currentSettings = settings
-        Task {
-            defer {
-                isImporting = false
-                isLoading = false
+        let result = await task.value
+        outstandingImports -= 1
+        if outstandingImports == 0 {
+            lastImportTask = nil
+            isImporting = false
+            isLoading = false
+        }
+        if !result.mods.isEmpty {
+            showToast("Imported \(result.mods.count) mod\(result.mods.count == 1 ? "" : "s")", type: .success)
+            SoundService.play(.bigSelect)
+        }
+        if let first = result.failures.first {
+            if result.mods.isEmpty {
+                errorMessage = first.reason
+            } else {
+                let names = result.failures.prefix(3).map(\.name).joined(separator: ", ")
+                showToast("Failed to import \(names): \(first.reason)", type: .warning)
             }
-            var allImported: [Mod] = []
-            var allFailures: [ImportFailure] = []
-            for source in sources {
-                let url = source.url
-                let securityScoped = url.startAccessingSecurityScopedResource()
-                do {
-                    let existing = mods
-                    let result = try await Task.detached(priority: .userInitiated) {
-                        try ModManagementService.importMod(from: url, settings: currentSettings, existingMods: existing)
-                    }.value
-                    for newMod in result.mods {
-                        mods.removeAll { $0.id == newMod.id }
-                        mods.append(newMod)
-                        allImported.append(newMod)
-                    }
-                    allFailures.append(contentsOf: result.failures)
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-                if securityScoped { url.stopAccessingSecurityScopedResource() }
-                if source.isOwnedCopy { try? fm.removeItem(at: source.url) }
-            }
-            mods.sort { $0.manifest.name.localizedCaseInsensitiveCompare($1.manifest.name) == .orderedAscending }
-            DependencyResolver.resolveAll(mods: mods)
-            addNewModsToActiveModpack(allImported)
-            if !allImported.isEmpty {
-                showToast("Imported \(allImported.count) mod\(allImported.count == 1 ? "" : "s")", type: .success)
-                SoundService.play(.bigSelect)
-            }
-            if !allFailures.isEmpty {
-                let names = allFailures.prefix(3).map(\.name).joined(separator: ", ")
-                let suffix = allFailures.count > 3 ? ", …" : ""
-                showToast("\(allFailures.count) mod\(allFailures.count == 1 ? "" : "s") failed to import: \(names)\(suffix)", type: .warning)
-            }
+        }
+        return result
+    }
+
+    func installReceivedArchive(_ url: URL, profile: ShareableModpack?) async -> ImportResult {
+        let library = settings.forFileOperations()
+        let result = await importFiles(from: [url])
+        guard result.failures.isEmpty, !result.mods.isEmpty, let profile else { return result }
+        let sameLibrary = settings.gamePath == library.gamePath
+        var profiles = sameLibrary ? modpacks : ModpackService.loadModpacks(settings: library)
+        guard !profiles.contains(where: { $0.name == profile.name }) else { return result }
+        profiles.append(profile.toModpack())
+        do {
+            try ModpackService.saveModpacks(profiles, settings: library)
+            if sameLibrary { modpacks = profiles }
+            return result
+        } catch {
+            return ImportResult(mods: result.mods, failures: [ImportFailure(name: profile.name, reason: error.localizedDescription)])
         }
     }
 
-    /// Auto-adds newly installed mods to the active modpack, recording each mod's
-    /// actual on-disk enabled state (imported mods install enabled).
-    func addNewModsToActiveModpack(_ newMods: [Mod]) {
-        guard !newMods.isEmpty, let activeID = activeModpackID,
-              let idx = modpacks.firstIndex(where: { $0.id == activeID }) else { return }
-        for mod in newMods {
-            guard !modpacks[idx].entries.contains(where: { $0.uniqueID == mod.id }) else { continue }
-            let entry = ModpackEntry(mod: mod, isEnabled: mod.isEnabled)
-            modpacks[idx].entries.append(entry)
+    private func performImport(from urls: [URL], to destination: ImportDestination) async -> ImportResult {
+        let targetID: UUID?
+        let enableNewMods: Bool
+        switch destination {
+        case .current:
+            targetID = activeModpackID
+            enableNewMods = true
+        case .profile(let id):
+            guard modpacks.contains(where: { $0.id == id }) else {
+                return ImportResult(mods: [], failures: [ImportFailure(name: "Profile", reason: "The selected profile no longer exists.")])
+            }
+            targetID = id
+            enableNewMods = id == activeModpackID
+        case .newProfile:
+            targetID = nil
+            enableNewMods = false
         }
-        modpacks[idx].updatedAt = Date()
-        persistModpacks()
+
+        let library = settings.gamePath
+        let librarySettings = settings.forFileOperations()
+        var imported: [Mod] = []
+        var failures: [ImportFailure] = []
+        var existing = mods
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let snapshot = existing
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try ModManagementService.importMod(from: url, settings: librarySettings, existingMods: snapshot, enableNewMods: enableNewMods)
+                }.value
+                for mod in result.mods {
+                    existing.removeAll { $0.folderURL.standardizedFileURL.path == mod.folderURL.standardizedFileURL.path }
+                    existing.append(mod)
+                    imported.append(mod)
+                }
+                failures.append(contentsOf: result.failures)
+            } catch {
+                failures.append(ImportFailure(name: url.lastPathComponent, reason: error.localizedDescription))
+            }
+        }
+
+        guard !imported.isEmpty else { return ImportResult(mods: [], failures: failures) }
+        // If Settings switched libraries mid-import, save membership in the originating one.
+        let sameLibrary = settings.gamePath == library
+        if sameLibrary {
+            for mod in imported {
+                mods.removeAll { $0.folderURL.standardizedFileURL.path == mod.folderURL.standardizedFileURL.path }
+                mods.append(mod)
+            }
+            mods.sort { $0.manifest.name.localizedCaseInsensitiveCompare($1.manifest.name) == .orderedAscending }
+            DependencyResolver.resolveAll(mods: mods)
+        }
+        var profiles = sameLibrary ? modpacks : ModpackService.loadModpacks(settings: librarySettings)
+        if case .newProfile(let name) = destination {
+            var profile = ModpackService.createModpack(name: name, description: "Created from NXM download", from: imported)
+            for i in profile.entries.indices { profile.entries[i].isEnabled = true }
+            profiles.append(profile)
+        } else if let id = targetID, let index = profiles.firstIndex(where: { $0.id == id }) {
+            profiles[index].entries = ModpackService.resolvedEntries(profiles[index].entries, mods: existing)
+            for mod in imported {
+                let enabled = enableNewMods ? mod.isEnabled : true
+                Self.updateEntry(in: &profiles[index], mod: mod, enabled: enabled)
+            }
+        } else {
+            if targetID != nil {
+                failures.append(ImportFailure(name: "Profile", reason: "The selected profile was removed during installation."))
+            }
+            return ImportResult(mods: imported, failures: failures)
+        }
+        if sameLibrary { modpacks = profiles }
+        do {
+            try ModpackService.saveModpacks(profiles, settings: librarySettings)
+        } catch {
+            failures.append(ImportFailure(name: "Profile", reason: error.localizedDescription))
+        }
+        return ImportResult(mods: imported, failures: failures)
     }
 
     // MARK: - Soft Delete (with Undo)
@@ -156,6 +228,7 @@ extension AppState {
     }
 
     func softDeleteMods(_ modsToDelete: [Mod]) {
+        let installedBeforeDeletion = mods
         let deletionID = UUID()
         var originalURLs: [URL] = []
         var wasEnabled: [Bool] = []
@@ -164,7 +237,7 @@ extension AppState {
 
         for mod in modsToDelete {
             do {
-                let stagingURL = try ModManagementService.trashMod(mod)
+                let stagingURL = try ModManagementService.trashMod(mod, settings: settings)
                 originalURLs.append(mod.folderURL)
                 wasEnabled.append(mod.isEnabled)
                 stagingURLs.append(stagingURL)
@@ -172,7 +245,7 @@ extension AppState {
 
                 // Drop only the trashed on-disk instance; a same-ID duplicate copy
                 // (a supported state) at a different path must survive.
-                mods.removeAll { $0.folderURL == mod.folderURL }
+                mods.removeAll { $0.folderURL.standardizedFileURL.path == mod.folderURL.standardizedFileURL.path }
                 if selectedModID == mod.id { selectedModID = nil }
             } catch {
                 errorMessage = error.localizedDescription
@@ -181,18 +254,21 @@ extension AppState {
 
         guard !deletedMods.isEmpty else { return }
 
-        // Capture the modpack entries about to be stripped so undo can put them back.
-        let deletedIDs = deletedMods.map(\.id)
+        // Profiles refer to SMAPI IDs. A surviving copy still satisfies the entry.
+        let remainingIDs = Set(mods.map { $0.id.lowercased() })
+        let removedIDs = Set(deletedMods.map { $0.id.lowercased() }).subtracting(remainingIDs)
         var removedEntries: [(modpackID: UUID, entry: ModpackEntry)] = []
-        for modpack in modpacks {
-            for entry in modpack.entries
-            where deletedIDs.contains(where: { $0.caseInsensitiveCompare(entry.uniqueID) == .orderedSame }) {
-                removedEntries.append((modpackID: modpack.id, entry: entry))
+        if !removedIDs.isEmpty {
+            for i in modpacks.indices {
+                let entries = ModpackService.resolvedEntries(modpacks[i].entries, mods: installedBeforeDeletion)
+                let removed = entries.filter { removedIDs.contains($0.uniqueID.lowercased()) }
+                guard !removed.isEmpty else { continue }
+                let profileID = modpacks[i].id
+                removedEntries.append(contentsOf: removed.map { (profileID, $0) })
+                modpacks[i].entries = entries.filter { !removedIDs.contains($0.uniqueID.lowercased()) }
+                modpacks[i].updatedAt = Date()
             }
-        }
-
-        for mod in deletedMods {
-            removeModFromAllModpacks(mod.id)
+            if !removedEntries.isEmpty { persistModpacks() }
         }
         DependencyResolver.resolveAll(mods: mods)
 
@@ -225,19 +301,23 @@ extension AppState {
     func undoDelete(id: UUID) {
         guard let pendingIndex = pendingDeletions.firstIndex(where: { $0.id == id }) else { return }
         let pending = pendingDeletions[pendingIndex]
+        var restoredMods: [Mod] = []
+        var restoreErrors: [String] = []
 
         for i in pending.mods.indices {
             let mod = pending.mods[i]
             let targetURL = pending.originalURLs[i]
 
             do {
-                let restoredURL = try ModManagementService.restoreFromTrash(stagingURL: pending.stagingURLs[i], to: targetURL)
+                let restoredURL = try ModManagementService.restoreFromTrash(stagingURL: pending.stagingURLs[i], to: targetURL, settings: settings)
                 mod.folderURL = restoredURL
                 mod.folderName = restoredURL.lastPathComponent
                 mod.isEnabled = pending.wasEnabled[i]
+                mods.removeAll { $0.folderURL.standardizedFileURL.path == restoredURL.standardizedFileURL.path }
                 mods.append(mod)
+                restoredMods.append(mod)
             } catch {
-                errorMessage = "Failed to restore \(mod.manifest.name): \(error.localizedDescription)"
+                restoreErrors.append("Failed to restore \(mod.manifest.name): \(error.localizedDescription) Recovery folder: \(pending.stagingURLs[i].path(percentEncoded: false))")
             }
         }
 
@@ -247,7 +327,8 @@ extension AppState {
         // Restore the modpack membership that softDeleteMods stripped, guarding
         // against modpacks that no longer exist and against re-adding duplicates.
         var modpacksChanged = false
-        for removed in pending.removedEntries {
+        let restoredIDs = Set(restoredMods.map { $0.id.lowercased() })
+        for removed in pending.removedEntries where restoredIDs.contains(removed.entry.uniqueID.lowercased()) {
             guard let idx = modpacks.firstIndex(where: { $0.id == removed.modpackID }) else { continue }
             if !modpacks[idx].entries.contains(where: { $0.uniqueID.caseInsensitiveCompare(removed.entry.uniqueID) == .orderedSame }) {
                 modpacks[idx].entries.append(removed.entry)
@@ -261,9 +342,11 @@ extension AppState {
 
         pendingDeletions.remove(at: pendingIndex)
 
-        let restoredName = pending.mods.count == 1
-            ? pending.mods[0].manifest.name
-            : "\(pending.mods.count) mods"
+        if !restoreErrors.isEmpty { errorMessage = restoreErrors.joined(separator: "\n") }
+        guard !restoredMods.isEmpty else { return }
+        let restoredName = restoredMods.count == 1
+            ? restoredMods[0].manifest.name
+            : "\(restoredMods.count) mods"
         showToast("Restored \(restoredName)", type: .success)
         SoundService.play(.click)
     }

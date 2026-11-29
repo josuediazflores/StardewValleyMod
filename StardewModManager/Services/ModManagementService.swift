@@ -33,6 +33,23 @@ struct ImportResult {
 }
 
 enum ModManagementService {
+    private static func components(of url: URL) -> [String] {
+        url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+    }
+
+    private static func requireChild(_ url: URL, of roots: [URL]) throws {
+        let path = components(of: url)
+        let bases = roots.map(components(of:))
+        guard !bases.contains(where: { $0.starts(with: path) }),
+              bases.contains(where: { path.count > $0.count && path.starts(with: $0) }) else {
+            throw ModManagementError.invalidMod("Expected a mod folder inside the library.")
+        }
+    }
+
+    private static func libraryRoots(_ settings: AppSettings) -> [URL] {
+        [settings.modsDirectoryURL, settings.disabledModsDirectoryURL]
+    }
+
     static func enableMod(_ mod: Mod, settings: AppSettings) throws {
         let fm = FileManager.default
         try ensureDirectoryExists(settings.modsDirectoryURL, fm: fm)
@@ -50,35 +67,28 @@ enum ModManagementService {
     /// Move a mod between the Mods and Disabled Mods directories, mirroring its
     /// relative subfolder path so the user's folder organization survives the round-trip.
     private static func moveMod(_ mod: Mod, toBase destinationBase: URL, fromBase sourceBase: URL, fm: FileManager) throws {
+        try requireChild(mod.folderURL, of: [sourceBase, destinationBase])
+        try requireChild(mod.folderURL, of: [sourceBase])
         let sourceParent = mod.folderURL.deletingLastPathComponent()
-
         var destParent = destinationBase
+        var legacyFolder: URL?
         if let subfolder = mod.subfolder, !subfolder.isEmpty {
             destParent = destinationBase.appending(path: subfolder)
-
-            // Self-heal stale copies left flat at the base by older app versions:
-            // a same-ID folder at the root is a leftover of this mod, not a different mod
-            let legacyFlat = destinationBase.appending(path: mod.folderName)
-            if fm.fileExists(atPath: legacyFlat.path(percentEncoded: false)),
-               let occupant = ManifestParser.parse(at: legacyFlat.appending(path: "manifest.json")),
+            try requireChild(destParent, of: [destinationBase])
+            let flat = destinationBase.appending(path: mod.folderName)
+            try requireChild(flat, of: [destinationBase])
+            // A grouping folder which contains the destination must stay in place.
+            if !components(of: destParent).starts(with: components(of: flat)),
+               let occupant = ManifestParser.parse(at: flat.appending(path: "manifest.json")),
                occupant.uniqueID.caseInsensitiveCompare(mod.id) == .orderedSame {
-                try? fm.removeItem(at: legacyFlat)
+                legacyFolder = flat
             }
         }
         try ensureDirectoryExists(destParent, fm: fm)
 
-        let safe = try collisionSafeDestination(parent: destParent, folderName: mod.folderName, uniqueID: mod.id, fm: fm)
+        let safe = try collisionSafeDestination(parent: destParent, folderName: mod.folderName, uniqueID: mod.id, roots: [destinationBase], fm: fm)
         let destination = safe.url
-        do {
-            try fm.moveItem(at: mod.folderURL, to: destination)
-        } catch {
-            // Put the displaced same-ID occupant back before surfacing the failure
-            if let backup = safe.displacedBackup {
-                try? fm.moveItem(at: backup, to: destination)
-            }
-            throw ModManagementError.moveError(error.localizedDescription)
-        }
-        preserveDisplacedConfig(backup: safe.displacedBackup, at: destination, fm: fm)
+        try moveFolder(mod.folderURL, into: safe, legacyFolder: legacyFolder, fm: fm)
         mod.folderURL = destination
         mod.folderName = destination.lastPathComponent
 
@@ -86,57 +96,99 @@ enum ModManagementService {
     }
 
     /// A destination path plus, when a stale same-ID occupant had to be moved aside,
-    /// the recoverable trash-staging backup so its config.json can be carried forward.
+    /// the backup on the same volume so a failed move can restore it.
     private struct SafeDestination {
         let url: URL
         let displacedBackup: URL?
     }
 
     /// Pick a destination that never silently deletes another mod: an occupant with the
-    /// same uniqueID is a stale copy of this mod and is moved into recoverable trash
-    /// staging (so its user config survives); anything else keeps its place and the move
-    /// gets a numbered folder name instead.
-    private static func collisionSafeDestination(parent: URL, folderName: String, uniqueID: String, fm: FileManager) throws -> SafeDestination {
+    /// same uniqueID is staged so its user settings survive. Other occupants keep
+    /// their place and the incoming folder gets an available numbered name.
+    private static func collisionSafeDestination(parent: URL, folderName: String, uniqueID: String, roots: [URL], fm: FileManager) throws -> SafeDestination {
         let candidate = parent.appending(path: folderName)
+        try requireChild(candidate, of: roots)
         guard fm.fileExists(atPath: candidate.path(percentEncoded: false)) else {
             return SafeDestination(url: candidate, displacedBackup: nil)
         }
 
         if let occupant = ManifestParser.parse(at: candidate.appending(path: "manifest.json")),
            occupant.uniqueID.caseInsensitiveCompare(uniqueID) == .orderedSame {
-            // Stage the stale copy instead of destroying it, so a same-ID occupant's
-            // config.json (and the folder itself) stays recoverable via the trash.
-            try ensureDirectoryExists(trashStagingURL, fm: fm)
-            let backup = trashStagingURL.appending(path: "\(UUID().uuidString)_\(candidate.lastPathComponent)")
-            do {
-                try fm.moveItem(at: candidate, to: backup)
-            } catch {
-                throw ModManagementError.moveError(error.localizedDescription)
-            }
-            return SafeDestination(url: candidate, displacedBackup: backup)
+            return SafeDestination(url: candidate, displacedBackup: try stageFolder(candidate, fm: fm))
         }
 
         for n in 2...99 {
             let alternative = parent.appending(path: "\(folderName) \(n)")
             if !fm.fileExists(atPath: alternative.path(percentEncoded: false)) {
+                try requireChild(alternative, of: roots)
                 return SafeDestination(url: alternative, displacedBackup: nil)
             }
         }
         throw ModManagementError.moveError("Too many name collisions for \(folderName)")
     }
 
-    /// After an incoming folder is placed at `destination`, carry a displaced same-ID
-    /// occupant's config.json forward when the new copy doesn't ship its own, then
-    /// discard the backup. Mirrors importFromFolder's in-place replace behavior.
-    private static func preserveDisplacedConfig(backup: URL?, at destination: URL, fm: FileManager) {
-        guard let backup else { return }
-        let oldConfig = backup.appending(path: "config.json")
-        let newConfig = destination.appending(path: "config.json")
-        if fm.fileExists(atPath: oldConfig.path(percentEncoded: false)),
-           !fm.fileExists(atPath: newConfig.path(percentEncoded: false)) {
-            try? fm.copyItem(at: oldConfig, to: newConfig)
+    private static func stageFolder(_ folder: URL, fm: FileManager) throws -> URL {
+        let backup = folder.deletingLastPathComponent().appending(path: ".smm-previous-\(UUID().uuidString)")
+        try fm.moveItem(at: folder, to: backup)
+        return backup
+    }
+
+    /// Keep different configurations alongside the active one. Carry earlier
+    /// config backups forward too so a later mod update cannot discard them.
+    private static func carryConfigs(from old: URL, to incoming: URL, copied: inout [URL], fm: FileManager) throws {
+        let files = try fm.contentsOfDirectory(at: old, includingPropertiesForKeys: nil)
+        let configs = files.filter {
+            let name = $0.lastPathComponent
+            return name == "config.json" || name.range(of: #"^config\.previous(?:-[0-9]+)?\.json$"#, options: .regularExpression) != nil
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+        for original in configs {
+            var index = original.lastPathComponent == "config.json" ? 0 : 1
+            while true {
+                let name = switch index {
+                case 0: "config.json"
+                case 1: "config.previous.json"
+                default: "config.previous-\(index).json"
+                }
+                let candidate = incoming.appending(path: name)
+                if !fm.fileExists(atPath: candidate.path(percentEncoded: false)) {
+                    try fm.copyItem(at: original, to: candidate)
+                    copied.append(candidate)
+                    break
+                }
+                if fm.contentsEqual(atPath: original.path(percentEncoded: false), andPath: candidate.path(percentEncoded: false)) {
+                    break
+                }
+                index += 1
+            }
         }
-        try? fm.removeItem(at: backup)
+    }
+
+    private static func moveFolder(_ source: URL, into safe: SafeDestination, legacyFolder: URL? = nil, fm: FileManager) throws {
+        var displaced: [(original: URL, backup: URL)] = []
+        if let backup = safe.displacedBackup { displaced.append((safe.url, backup)) }
+        var copiedConfigs: [URL] = []
+        do {
+            if let legacyFolder {
+                displaced.append((legacyFolder, try stageFolder(legacyFolder, fm: fm)))
+            }
+            for prior in displaced {
+                try carryConfigs(from: prior.backup, to: source, copied: &copiedConfigs, fm: fm)
+            }
+            try fm.moveItem(at: source, to: safe.url)
+        } catch {
+            for copy in copiedConfigs { try? fm.removeItem(at: copy) }
+            var messages = [error.localizedDescription]
+            for prior in displaced {
+                do {
+                    try fm.moveItem(at: prior.backup, to: prior.original)
+                } catch {
+                    messages.append("Previous files remain at \(prior.backup.path(percentEncoded: false)).")
+                }
+            }
+            throw ModManagementError.moveError(messages.joined(separator: " "))
+        }
+        for prior in displaced { try? fm.removeItem(at: prior.backup) }
     }
 
     /// Remove intermediate directories left empty after a move, walking up from
@@ -171,7 +223,8 @@ enum ModManagementService {
         }
     }
 
-    static func deleteMod(_ mod: Mod) throws {
+    static func deleteMod(_ mod: Mod, settings: AppSettings) throws {
+        try requireChild(mod.folderURL, of: libraryRoots(settings))
         do {
             try FileManager.default.removeItem(at: mod.folderURL)
         } catch {
@@ -185,7 +238,8 @@ enum ModManagementService {
         FileManager.default.temporaryDirectory.appending(path: "StardewModManager_trash")
     }
 
-    static func trashMod(_ mod: Mod) throws -> URL {
+    static func trashMod(_ mod: Mod, settings: AppSettings) throws -> URL {
+        try requireChild(mod.folderURL, of: libraryRoots(settings))
         let fm = FileManager.default
         try ensureDirectoryExists(trashStagingURL, fm: fm)
 
@@ -201,7 +255,10 @@ enum ModManagementService {
     /// Restores a trashed mod folder, returning the URL it actually landed at
     /// (may differ from `destinationURL` if a different mod now occupies it).
     @discardableResult
-    static func restoreFromTrash(stagingURL: URL, to destinationURL: URL) throws -> URL {
+    static func restoreFromTrash(stagingURL: URL, to destinationURL: URL, settings: AppSettings) throws -> URL {
+        try requireChild(stagingURL, of: [trashStagingURL])
+        let roots = libraryRoots(settings)
+        try requireChild(destinationURL, of: roots)
         let fm = FileManager.default
         let parentDir = destinationURL.deletingLastPathComponent()
         try ensureDirectoryExists(parentDir, fm: fm)
@@ -211,41 +268,38 @@ enum ModManagementService {
             parent: parentDir,
             folderName: destinationURL.lastPathComponent,
             uniqueID: uniqueID,
+            roots: roots,
             fm: fm
         )
-        let destination = safe.url
-        do {
-            try fm.moveItem(at: stagingURL, to: destination)
-        } catch {
-            // Restore the displaced same-ID occupant before surfacing the failure
-            if let backup = safe.displacedBackup {
-                try? fm.moveItem(at: backup, to: destination)
-            }
-            throw ModManagementError.moveError(error.localizedDescription)
-        }
-        preserveDisplacedConfig(backup: safe.displacedBackup, at: destination, fm: fm)
-        return destination
+        try moveFolder(stagingURL, into: safe, fm: fm)
+        return safe.url
     }
 
     static func emptyTrash(stagingURLs: [URL]) {
         let fm = FileManager.default
-        for url in stagingURLs {
+        for url in stagingURLs where (try? requireChild(url, of: [trashStagingURL])) != nil {
             try? fm.removeItem(at: url)
         }
     }
 
-    static func importMod(from sourceURL: URL, settings: AppSettings, existingMods: [Mod] = []) throws -> ImportResult {
+    static func importMod(from sourceURL: URL, settings: AppSettings, existingMods: [Mod] = [], enableNewMods: Bool = true) throws -> ImportResult {
         let fm = FileManager.default
-        try ensureDirectoryExists(settings.modsDirectoryURL, fm: fm)
+        let destination = enableNewMods ? settings.modsDirectoryURL : settings.disabledModsDirectoryURL
+        try ensureDirectoryExists(destination, fm: fm)
 
         if sourceURL.pathExtension.lowercased() == "zip" {
-            return try importFromZip(sourceURL, settings: settings, existingMods: existingMods, fm: fm)
+            return try importFromZip(sourceURL, settings: settings, existingMods: existingMods, enableNewMods: enableNewMods, fm: fm)
         } else {
-            return try importFromFolder(sourceURL, settings: settings, existingMods: existingMods, fm: fm)
+            return try importFromFolder(sourceURL, settings: settings, existingMods: existingMods, enableNewMods: enableNewMods, fm: fm)
         }
     }
 
-    private static func importFromFolder(_ folderURL: URL, settings: AppSettings, existingMods: [Mod], fm: FileManager) throws -> ImportResult {
+    private static func importFromFolder(_ folderURL: URL, settings: AppSettings, existingMods: [Mod], enableNewMods: Bool, fm: FileManager) throws -> ImportResult {
+        let roots = libraryRoots(settings)
+        let sourcePath = components(of: folderURL)
+        guard !roots.contains(where: { components(of: $0).starts(with: sourcePath) }) else {
+            throw ModManagementError.invalidMod("Select a mod inside the library folder.")
+        }
         let manifestURL = folderURL.appending(path: "manifest.json")
 
         // If manifest.json exists at top level, import directly
@@ -264,59 +318,24 @@ enum ModManagementService {
             }
             if let existing = existingMods.first(where: { matches($0) && $0.isEnabled })
                 ?? existingMods.first(where: matches) {
-                // Stage-and-swap so a failed copy can't destroy the installed mod
-                try ensureDirectoryExists(trashStagingURL, fm: fm)
-                let backup = trashStagingURL.appending(path: "\(UUID().uuidString)_\(existing.folderName)")
-                do {
-                    try fm.moveItem(at: existing.folderURL, to: backup)
-                } catch {
-                    throw ModManagementError.importError(error.localizedDescription)
+                try requireChild(existing.folderURL, of: roots)
+                if components(of: existing.folderURL) == sourcePath {
+                    return ImportResult(mods: [existing], failures: [])
                 }
-                do {
-                    try fm.copyItem(at: folderURL, to: existing.folderURL)
-                } catch {
-                    try? fm.moveItem(at: backup, to: existing.folderURL)
-                    throw ModManagementError.importError(error.localizedDescription)
-                }
-
-                // Keep the user's mod settings if the new copy doesn't ship its own
-                let oldConfig = backup.appending(path: "config.json")
-                let newConfig = existing.folderURL.appending(path: "config.json")
-                if fm.fileExists(atPath: oldConfig.path(percentEncoded: false)),
-                   !fm.fileExists(atPath: newConfig.path(percentEncoded: false)) {
-                    try? fm.copyItem(at: oldConfig, to: newConfig)
-                }
-                try? fm.removeItem(at: backup)
+                let destination = try installCopy(from: folderURL, to: existing.folderURL, uniqueID: manifest.uniqueID, roots: roots, fm: fm)
 
                 return ImportResult(mods: [Mod(
                     manifest: manifest,
-                    folderName: existing.folderName,
-                    folderURL: existing.folderURL,
+                    folderName: destination.lastPathComponent,
+                    folderURL: destination,
                     isEnabled: existing.isEnabled,
                     subfolder: existing.subfolder
                 )], failures: [])
             }
 
-            let safe = try collisionSafeDestination(
-                parent: settings.modsDirectoryURL,
-                folderName: folderURL.lastPathComponent,
-                uniqueID: manifest.uniqueID,
-                fm: fm
-            )
-            let destination = safe.url
-
-            do {
-                try fm.copyItem(at: folderURL, to: destination)
-            } catch {
-                // Restore the displaced same-ID occupant before surfacing the failure
-                if let backup = safe.displacedBackup {
-                    try? fm.moveItem(at: backup, to: destination)
-                }
-                throw ModManagementError.importError(error.localizedDescription)
-            }
-            preserveDisplacedConfig(backup: safe.displacedBackup, at: destination, fm: fm)
-
-            return ImportResult(mods: [Mod(manifest: manifest, folderName: destination.lastPathComponent, folderURL: destination, isEnabled: true)], failures: [])
+            let base = enableNewMods ? settings.modsDirectoryURL : settings.disabledModsDirectoryURL
+            let destination = try installCopy(from: folderURL, to: base.appending(path: folderURL.lastPathComponent), uniqueID: manifest.uniqueID, roots: roots, fm: fm)
+            return ImportResult(mods: [Mod(manifest: manifest, folderName: destination.lastPathComponent, folderURL: destination, isEnabled: enableNewMods)], failures: [])
         }
 
         // No top-level manifest — search for nested mod folders
@@ -331,7 +350,7 @@ enum ModManagementService {
         var failures: [ImportFailure] = []
         for nestedFolder in nestedFolders {
             do {
-                let result = try importFromFolder(nestedFolder, settings: settings, existingMods: existingMods, fm: fm)
+                let result = try importFromFolder(nestedFolder, settings: settings, existingMods: existingMods, enableNewMods: enableNewMods, fm: fm)
                 importedMods.append(contentsOf: result.mods)
                 failures.append(contentsOf: result.failures)
             } catch {
@@ -343,7 +362,20 @@ enum ModManagementService {
         return ImportResult(mods: importedMods, failures: failures)
     }
 
-    private static func importFromZip(_ zipURL: URL, settings: AppSettings, existingMods: [Mod], fm: FileManager) throws -> ImportResult {
+    /// Finish copying before displacing an installed copy. A failed copy therefore
+    /// leaves no partial mod in the library and cannot prevent rollback.
+    @discardableResult
+    private static func installCopy(from source: URL, to destination: URL, uniqueID: String, roots: [URL], fm: FileManager) throws -> URL {
+        try requireChild(destination, of: roots)
+        let staging = destination.deletingLastPathComponent().appending(path: ".smm-import-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: staging) }
+        try fm.copyItem(at: source, to: staging)
+        let safe = try collisionSafeDestination(parent: destination.deletingLastPathComponent(), folderName: destination.lastPathComponent, uniqueID: uniqueID, roots: roots, fm: fm)
+        try moveFolder(staging, into: safe, fm: fm)
+        return safe.url
+    }
+
+    private static func importFromZip(_ zipURL: URL, settings: AppSettings, existingMods: [Mod], enableNewMods: Bool, fm: FileManager) throws -> ImportResult {
         let tempDir = fm.temporaryDirectory.appending(path: UUID().uuidString)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempDir) }
@@ -368,7 +400,7 @@ enum ModManagementService {
         var failures: [ImportFailure] = []
         for modFolder in modFolders {
             do {
-                let result = try importFromFolder(modFolder, settings: settings, existingMods: existingMods, fm: fm)
+                let result = try importFromFolder(modFolder, settings: settings, existingMods: existingMods, enableNewMods: enableNewMods, fm: fm)
                 importedMods.append(contentsOf: result.mods)
                 failures.append(contentsOf: result.failures)
             } catch {

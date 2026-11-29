@@ -42,8 +42,67 @@ find_game() {
     fi
 
     SMAPI_DIR="$GAME_DIR/Contents/MacOS"
+    if [ -f "$GAME_DIR/Stardew Valley.dll" ]; then SMAPI_DIR="$GAME_DIR"; fi
+    [ -f "$SMAPI_DIR/Stardew Valley.dll" ] && [ -f "$SMAPI_DIR/Stardew Valley.deps.json" ] ||
+        err "Select the Stardew Valley game folder containing Stardew Valley.dll."
     MODS_DIR="$SMAPI_DIR/Mods"
 }
+
+# Prepare a complete replacement next to Mods so the final renames stay on one volume.
+install_modpack() (
+    archive=$1
+    mods=$2
+    stage="${mods}.smm-setup"
+    backup=""
+    [ ! -L "$mods" ] || err "Mods is a symbolic link. Choose a regular game Mods folder."
+    mkdir "$stage" || err "Another setup is active or an unfinished setup remains at $stage."
+    cleanup() {
+        if [ -n "$backup" ] && [ ! -e "$mods" ] && [ -d "$backup" ]; then
+            mv "$backup" "$mods" || warn "Restore your previous mods from $backup."
+        fi
+        rm -rf "$stage"
+    }
+    trap cleanup EXIT
+    trap 'exit 1' INT TERM HUP
+    mkdir "$stage/new" "$stage/extracted"
+    unzip -q "$archive" -d "$stage/extracted"
+    [ -z "$(find "$stage/extracted" -type l -print -quit)" ] || err "Mod archive contains a symbolic link."
+
+    # Keep the installed SMAPI mods and any loose files the original setup retained.
+    shopt -s nullglob dotglob
+    for item in "$mods"/*; do
+        if [ ! -d "$item" ] || [ "$(basename "$item")" = ConsoleCommands ] || [ "$(basename "$item")" = SaveBackup ]; then
+            cp -pPR "$item" "$stage/new/"
+        fi
+    done
+    find "$stage/extracted" -type f -iname manifest.json -print0 > "$stage/manifests"
+    count=0
+    while IFS= read -r -d '' manifest; do
+        folder=$(dirname "$manifest")
+        name=$(basename "$folder")
+        case "$name" in ConsoleCommands|SaveBackup)
+            [ ! -d "$stage/new/$name" ] || continue ;;
+        esac
+        id=""
+        for key in UniqueID UniqueId uniqueID uniqueId uniqueid; do
+            if id=$(plutil -extract "$key" raw -expect string -o - -- "$manifest" 2>/dev/null); then break; fi
+            id=""
+        done
+        [ -n "$id" ] || err "Missing or invalid UniqueID in $manifest"
+        [ ! -e "$stage/new/$name" ] && [ ! -L "$stage/new/$name" ] || err "Duplicate mod folder: $name"
+        cp -pR "$folder" "$stage/new/$name"
+        count=$((count + 1))
+    done < "$stage/manifests"
+    [ "$count" -gt 0 ] || err "The archive contains no installable mods."
+
+    if [ -e "$mods" ]; then
+        backup="${mods}_backup_$(date +%Y%m%d_%H%M%S)_$$"
+        [ ! -e "$backup" ] || err "Backup already exists: $backup"
+        mv "$mods" "$backup"
+    fi
+    mv "$stage/new" "$mods"
+    [ -z "$backup" ] || ok "Previous mods backed up to $backup"
+)
 
 # ── Setup command ────────────────────────────────────────────
 cmd_setup() {
@@ -61,41 +120,24 @@ cmd_setup() {
 
     # 2. Install SMAPI
     log "Checking for SMAPI..."
-    if [ -f "$SMAPI_DIR/StardewModdingAPI" ] || [ -f "$SMAPI_DIR/StardewModdingAPI.dll" ]; then
+    if [ -x "$SMAPI_DIR/StardewModdingAPI" ] && [ -f "$SMAPI_DIR/StardewModdingAPI.deps.json" ]; then
         ok "SMAPI is already installed"
     else
         log "Downloading latest SMAPI..."
-        RELEASE_JSON=$(curl -sL "https://api.github.com/repos/Pathoschild/SMAPI/releases/latest")
-        SMAPI_URL=$(echo "$RELEASE_JSON" | grep -o '"browser_download_url": "[^"]*\.zip"' | grep -o 'https://[^"]*' | head -1)
-        [ -z "$SMAPI_URL" ] && err "Could not find SMAPI download URL. Install manually from https://smapi.io"
-
-        curl -L "$SMAPI_URL" -o "$TMP_DIR/smapi_outer.zip" --progress-bar
-        unzip -q "$TMP_DIR/smapi_outer.zip" -d "$TMP_DIR/smapi_outer"
-
-        # SMAPI ships as a zip-inside-a-zip
-        INNER_ZIP=$(find "$TMP_DIR/smapi_outer" -name "*.zip" | head -1)
-        if [ -n "$INNER_ZIP" ]; then
-            log "Extracting SMAPI installer..."
-            unzip -q "$INNER_ZIP" -d "$TMP_DIR/smapi"
-        else
-            mv "$TMP_DIR/smapi_outer" "$TMP_DIR/smapi"
-        fi
-
-        xattr -cr "$TMP_DIR/smapi" 2>/dev/null || true
-
-        INSTALLER=$(find "$TMP_DIR/smapi" -name "install on macOS.command" -o -name "install on macOS.sh" | head -1)
-        if [ -n "$INSTALLER" ]; then
-            log "Running SMAPI installer..."
-            bash "$INSTALLER" --game-path "$GAME_DIR" --no-prompt 2>/dev/null || \
-            bash "$INSTALLER" -- --game-path "$GAME_DIR" --no-prompt
-            ok "SMAPI installed"
-        else
-            err "Could not find SMAPI installer. Install manually from https://smapi.io"
-        fi
+        RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/Pathoschild/SMAPI/releases/latest")
+        RELEASE_TAG=$(plutil -extract tag_name raw -o - -- - <<< "$RELEASE_JSON")
+        VERSION=${RELEASE_TAG#v}
+        [[ "$VERSION" =~ ^[0-9]+([.][0-9]+)+$ ]] || err "Unrecognized SMAPI release: $RELEASE_TAG"
+        SMAPI_URL="https://github.com/Pathoschild/SMAPI/releases/download/$RELEASE_TAG/SMAPI-$VERSION-installer.zip"
+        curl -fL "$SMAPI_URL" -o "$TMP_DIR/smapi.zip" --progress-bar
+        unzip -q "$TMP_DIR/smapi.zip" '*/internal/macOS/*' -d "$TMP_DIR/smapi"
+        INSTALLER="$TMP_DIR/smapi/SMAPI $VERSION installer/internal/macOS/SMAPI.Installer"
+        [ -x "$INSTALLER" ] || err "Could not find the macOS SMAPI installer."
+        TMPDIR="$TMP_DIR" "$INSTALLER" --install --no-prompt --game-path "$SMAPI_DIR"
+        [ -x "$SMAPI_DIR/StardewModdingAPI" ] && [ -f "$SMAPI_DIR/StardewModdingAPI.deps.json" ] ||
+            err "SMAPI installation did not finish."
+        ok "SMAPI installed"
     fi
-
-    # 3. Create Mods folder
-    mkdir -p "$MODS_DIR"
 
     # 4. Install gdown if needed
     if ! command -v gdown &>/dev/null; then
@@ -113,31 +155,7 @@ cmd_setup() {
     file "$ZIP_PATH" | grep -qi "zip" || err "Download failed — not a zip. Make sure the Drive link is set to 'Anyone with the link'."
     ok "Download complete"
 
-    # 6. Backup existing mods & extract
-    if [ "$(ls -A "$MODS_DIR" 2>/dev/null)" ]; then
-        BACKUP="${MODS_DIR}_backup_$(date +%Y%m%d_%H%M%S)"
-        warn "Backing up existing mods to: $BACKUP"
-        cp -r "$MODS_DIR" "$BACKUP"
-    fi
-
-    # Clear existing mods (keep SMAPI built-ins) to prevent duplicates
-    log "Clearing old mods..."
-    find "$MODS_DIR" -mindepth 1 -maxdepth 1 -type d ! -name "ConsoleCommands" ! -name "SaveBackup" -exec rm -rf {} +
-
-    log "Extracting mods..."
-    unzip -q "$ZIP_PATH" -d "$TMP_DIR/mods_extracted"
-    xattr -cr "$TMP_DIR/mods_extracted" 2>/dev/null || true
-
-    # Find every folder containing a manifest.json (these are actual SMAPI mods)
-    # and copy them into the Mods directory
-    find "$TMP_DIR/mods_extracted" -name "manifest.json" -maxdepth 6 | while read -r manifest; do
-        MOD_FOLDER=$(dirname "$manifest")
-        MOD_NAME=$(basename "$MOD_FOLDER")
-        cp -r "$MOD_FOLDER" "$MODS_DIR/$MOD_NAME"
-        ok "Installed: $MOD_NAME"
-    done
-
-    xattr -cr "$MODS_DIR" 2>/dev/null || true
+    install_modpack "$ZIP_PATH" "$MODS_DIR"
 
     # 7. Summary
     echo ""

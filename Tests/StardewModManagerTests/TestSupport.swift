@@ -9,12 +9,12 @@ import XCTest
 /// `AppSettings` is pointed at it via `gamePath`, so the services under test only
 /// ever operate inside the temp tree — never the real user's install.
 ///
-/// The shared trash-staging directory (`ModManagementService.trashStagingURL`,
-/// which lives under the process temp dir, not the game folder) is wiped in both
-/// `setUp` and `tearDown` so recoverable-delete assertions are deterministic.
+/// Each deletion test cleans up its own staged folder. Other app and test sessions
+/// may have pending deletions in the same staging directory.
 class StardewTestCase: XCTestCase {
     var tempDir: URL!
     var settings: AppSettings!
+    private var defaultsSuite: String!
 
     var modsDir: URL { settings.modsDirectoryURL }
     var disabledDir: URL { settings.disabledModsDirectoryURL }
@@ -27,19 +27,18 @@ class StardewTestCase: XCTestCase {
             .appending(path: "SMMTests_\(UUID().uuidString)")
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
-        settings = AppSettings()
+        defaultsSuite = "SMMTests.\(UUID().uuidString)"
+        settings = AppSettings(defaults: UserDefaults(suiteName: defaultsSuite)!, useKeychain: false)
         settings.gamePath = tempDir.path(percentEncoded: false)
 
         try fm.createDirectory(at: modsDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: disabledDir, withIntermediateDirectories: true)
-
-        try? fm.removeItem(at: ModManagementService.trashStagingURL)
     }
 
     override func tearDownWithError() throws {
         let fm = FileManager.default
+        if let defaultsSuite { UserDefaults.standard.removePersistentDomain(forName: defaultsSuite) }
         if let tempDir { try? fm.removeItem(at: tempDir) }
-        try? fm.removeItem(at: ModManagementService.trashStagingURL)
         try super.tearDownWithError()
     }
 

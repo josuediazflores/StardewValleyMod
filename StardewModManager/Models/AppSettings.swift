@@ -28,33 +28,55 @@ final class AppSettings {
     @ObservationIgnored
     var onNexusAPIKeyChange: ((String?) -> Void)?
 
+    private let defaults: UserDefaults
+    private let useKeychain: Bool
+
+    private var libraryKey: String {
+        URL(filePath: gamePath).standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    var savedActiveModpackID: UUID? {
+        get {
+            guard !gamePath.isEmpty,
+                  let value = defaults.dictionary(forKey: DefaultsKey.activeModpacks)?[libraryKey] as? String
+            else { return nil }
+            return UUID(uuidString: value)
+        }
+        set {
+            guard !gamePath.isEmpty else { return }
+            var selections = defaults.dictionary(forKey: DefaultsKey.activeModpacks) as? [String: String] ?? [:]
+            selections[libraryKey] = newValue?.uuidString
+            defaults.set(selections, forKey: DefaultsKey.activeModpacks)
+        }
+    }
+
     var gamePath: String {
-        didSet { UserDefaults.standard.set(gamePath, forKey: DefaultsKey.gamePath) }
+        didSet { defaults.set(gamePath, forKey: DefaultsKey.gamePath) }
     }
     var theme: AppTheme {
-        didSet { UserDefaults.standard.set(theme.rawValue, forKey: DefaultsKey.appTheme) }
+        didSet { defaults.set(theme.rawValue, forKey: DefaultsKey.appTheme) }
     }
     var nexusAPIKey: String? {
         didSet {
-            if let nexusAPIKey {
+            if useKeychain, let nexusAPIKey {
                 try? KeychainService.save(apiKey: nexusAPIKey)
-            } else {
+            } else if useKeychain {
                 KeychainService.delete()
             }
             onNexusAPIKeyChange?(nexusAPIKey)
         }
     }
     var hasCompletedOnboarding: Bool {
-        didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: DefaultsKey.hasCompletedOnboarding) }
+        didSet { defaults.set(hasCompletedOnboarding, forKey: DefaultsKey.hasCompletedOnboarding) }
     }
     var enableSounds: Bool {
-        didSet { UserDefaults.standard.set(enableSounds, forKey: DefaultsKey.enableSounds) }
+        didSet { defaults.set(enableSounds, forKey: DefaultsKey.enableSounds) }
     }
     var showSMAPIConsole: Bool {
-        didSet { UserDefaults.standard.set(showSMAPIConsole, forKey: DefaultsKey.showSMAPIConsole) }
+        didSet { defaults.set(showSMAPIConsole, forKey: DefaultsKey.showSMAPIConsole) }
     }
     var language: String {
-        didSet { UserDefaults.standard.set(language, forKey: DefaultsKey.appLanguage) }
+        didSet { defaults.set(language, forKey: DefaultsKey.appLanguage) }
     }
     var isAPIKeyValidated: Bool = false
     var nexusUserName: String?
@@ -81,32 +103,50 @@ final class AppSettings {
     }
 
     var isGamePathValid: Bool {
-        FileManager.default.fileExists(atPath: gamePath)
+        GamePathDetector.gameDirectory(at: gamePath) != nil
     }
 
-    init() {
-        theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.appTheme) ?? "Stardew") ?? .stardew
-        hasCompletedOnboarding = UserDefaults.standard.bool(forKey: DefaultsKey.hasCompletedOnboarding)
-        enableSounds = UserDefaults.standard.object(forKey: DefaultsKey.enableSounds) == nil ? true : UserDefaults.standard.bool(forKey: DefaultsKey.enableSounds)
-        showSMAPIConsole = UserDefaults.standard.object(forKey: DefaultsKey.showSMAPIConsole) == nil ? true : UserDefaults.standard.bool(forKey: DefaultsKey.showSMAPIConsole)
-        language = UserDefaults.standard.string(forKey: DefaultsKey.appLanguage) ?? "system"
-        if let saved = UserDefaults.standard.string(forKey: DefaultsKey.gamePath), !saved.isEmpty {
-            gamePath = saved
+    /// File operations only read library paths. Pin the path before leaving the main actor.
+    func forFileOperations() -> AppSettings {
+        AppSettings(library: self)
+    }
+
+    private init(library: AppSettings) {
+        defaults = library.defaults
+        useKeychain = false
+        gamePath = library.gamePath
+        theme = library.theme
+        hasCompletedOnboarding = library.hasCompletedOnboarding
+        enableSounds = library.enableSounds
+        showSMAPIConsole = library.showSMAPIConsole
+        language = library.language
+    }
+
+    init(defaults: UserDefaults = .standard, useKeychain: Bool = true) {
+        self.defaults = defaults
+        self.useKeychain = useKeychain
+        theme = AppTheme(rawValue: defaults.string(forKey: DefaultsKey.appTheme) ?? "Stardew") ?? .stardew
+        hasCompletedOnboarding = defaults.bool(forKey: DefaultsKey.hasCompletedOnboarding)
+        enableSounds = defaults.object(forKey: DefaultsKey.enableSounds) == nil ? true : defaults.bool(forKey: DefaultsKey.enableSounds)
+        showSMAPIConsole = defaults.object(forKey: DefaultsKey.showSMAPIConsole) == nil ? true : defaults.bool(forKey: DefaultsKey.showSMAPIConsole)
+        language = defaults.string(forKey: DefaultsKey.appLanguage) ?? "system"
+        if let saved = defaults.string(forKey: DefaultsKey.gamePath), !saved.isEmpty {
+            gamePath = GamePathDetector.gameDirectory(at: saved)?.path ?? saved
             // Existing users already have a game path — skip onboarding
             if !hasCompletedOnboarding {
                 hasCompletedOnboarding = true
-                UserDefaults.standard.set(true, forKey: DefaultsKey.hasCompletedOnboarding)
+                defaults.set(true, forKey: DefaultsKey.hasCompletedOnboarding)
             }
         } else {
             gamePath = GamePathDetector.detect() ?? ""
         }
         // Migrate API key from UserDefaults to Keychain
-        if let legacyKey = UserDefaults.standard.string(forKey: DefaultsKey.legacyNexusAPIKey), !legacyKey.isEmpty {
+        if useKeychain, let legacyKey = defaults.string(forKey: DefaultsKey.legacyNexusAPIKey), !legacyKey.isEmpty {
             try? KeychainService.save(apiKey: legacyKey)
-            UserDefaults.standard.removeObject(forKey: DefaultsKey.legacyNexusAPIKey)
+            defaults.removeObject(forKey: DefaultsKey.legacyNexusAPIKey)
             nexusAPIKey = legacyKey
         } else {
-            nexusAPIKey = KeychainService.load()
+            nexusAPIKey = useKeychain ? KeychainService.load() : nil
         }
     }
 }

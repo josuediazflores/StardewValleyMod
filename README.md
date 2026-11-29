@@ -4,14 +4,14 @@ A native macOS mod manager for Stardew Valley with Nexus Mods integration, modpa
 
 [![Download for macOS](https://img.shields.io/github/v/release/josuediazflores/StardewValleyMod?label=Download%20for%20macOS&style=for-the-badge&color=5D8A3C)](https://github.com/josuediazflores/StardewValleyMod/releases/latest/download/Stardew.Mod.Manager.zip)
 
-> **Requires macOS 14+** and [SMAPI](https://smapi.io) installed.
+> **Requires macOS 14 or later.** The published v2.2.0 download requires Apple Silicon. Builds from this branch support Apple Silicon and Intel. Install [SMAPI](https://smapi.io) from the app during setup to play with mods.
 
 ---
 
 ## Install
 
 1. Click the **Download for macOS** button above
-2. Unzip `Stardew Mod Manager.zip`
+2. Unzip the downloaded file
 3. Drag `Stardew Mod Manager.app` to your Applications folder
 4. Open it — future updates install automatically from within the app
 
@@ -31,6 +31,7 @@ Notarized releases open normally with no extra steps.
 - Enable, disable, and delete mods with one click
 - Bulk select to enable, disable, or delete multiple mods at once
 - Undo accidental deletes within 6 seconds
+- Keep settings when duplicate mods are consolidated. If two copies have different settings, the alternate file is saved beside `config.json` as `config.previous.json` or a numbered variant.
 - Drag & drop ZIP files or folders to import
 - Active modpack stays in sync when you toggle mods
 
@@ -70,7 +71,7 @@ Notarized releases open normally with no extra steps.
 
 ## Building from Source
 
-Requires Xcode Command Line Tools.
+Install the Xcode Command Line Tools. The build script produces a universal app and `build/Stardew.Mod.Manager.zip`. Local builds use an ad hoc signature by default.
 
 ```bash
 git clone https://github.com/josuediazflores/StardewValleyMod.git
@@ -78,6 +79,10 @@ cd StardewValleyMod
 bash build-app.sh
 open "build/Stardew Mod Manager.app"
 ```
+
+---
+
+For a local candidate with a specific version, run `SMM_BUILD_VERSION=2.2.1 bash build-app.sh`. To sign locally for distribution, set `SMM_SIGN_IDENTITY` to the name of your Developer ID Application certificate. The publishing command also requires a matching Git version tag and a `SMM_NOTARY_PROFILE` for Apple's notary service. It verifies notarization before uploading the ZIP. Use the same verified ZIP for the GitHub and Nexus downloads.
 
 ---
 

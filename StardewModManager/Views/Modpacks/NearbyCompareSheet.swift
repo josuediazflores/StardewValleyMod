@@ -66,7 +66,9 @@ struct NearbyCompareSheet: View {
         } message: {
             Text(L.s("nearby_invite_message"))
         }
-        .sheet(isPresented: $showReceivedConfirmation) {
+        .sheet(isPresented: $showReceivedConfirmation, onDismiss: {
+            if receivedZipURL != nil { cancelReceivedMods() }
+        }) {
             ReceivedModsConfirmationSheet(
                 modNames: receivedModNames,
                 installedNames: receivedInstalledNames,
@@ -74,7 +76,11 @@ struct NearbyCompareSheet: View {
                 onCancel: cancelReceivedMods
             )
         }
+        .onChange(of: peerService.connectedPeer) { _, peer in
+            if peer == nil { hasSent = false }
+        }
         .onDisappear {
+            cancelReceivedMods()
             peerService.stopSearching()
         }
         .onAppear {
@@ -86,16 +92,21 @@ struct NearbyCompareSheet: View {
                                             receivedModNames = _receivedModNames,
                                             receivedInstalledNames = _receivedInstalledNames,
                                             showReceivedConfirmation = _showReceivedConfirmation] zipURL in
-                guard let appState, let peerService else { return }
-                // Do NOT auto-install peer-pushed mods. Peek the mod names WITHOUT
-                // installing, then ask the user to confirm.
-                let names = ModManagementService.peekModNames(from: zipURL)
+                guard let appState, let peerService, receivedZipURL.wrappedValue == nil else {
+                    try? FileManager.default.removeItem(at: zipURL)
+                    return
+                }
                 receivedZipURL.wrappedValue = zipURL
-                receivedModNames.wrappedValue = names.isEmpty ? ["Received mods"] : names
-                receivedInstalledNames.wrappedValue = Set(appState.mods.map { $0.manifest.name })
-                // Awaiting explicit consent, leave no auto-import in flight.
-                peerService.transferState = .idle
-                showReceivedConfirmation.wrappedValue = true
+                Task { @MainActor in
+                    let names = await Task.detached(priority: .userInitiated) {
+                        ModManagementService.peekModNames(from: zipURL)
+                    }.value
+                    guard receivedZipURL.wrappedValue == zipURL else { return }
+                    receivedModNames.wrappedValue = names.isEmpty ? ["Received mods"] : names
+                    receivedInstalledNames.wrappedValue = Set(appState.mods.map { $0.manifest.name })
+                    peerService.transferState = .idle
+                    showReceivedConfirmation.wrappedValue = true
+                }
             }
         }
     }
@@ -206,28 +217,7 @@ struct NearbyCompareSheet: View {
 
             if !hasSent {
                 VStack(spacing: 12) {
-                    Button {
-                        if let modpack = selectedModpack {
-                            let shareable = ShareableModpack.from(modpack)
-                            peerService.sendModpack(shareable)
-                            hasSent = true
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "paperplane.fill")
-                                .font(.system(size: 12))
-                            Text(L.s("nearby_send"))
-                                .font(.stardew(size: 16))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(Color.stardewGreen)
-                        )
-                    }
-                    .buttonStyle(.plain)
+                    sendProfileButton
 
                     // Send full modpack with files
                     Button {
@@ -280,18 +270,43 @@ struct NearbyCompareSheet: View {
         }
     }
 
+    private var sendProfileButton: some View {
+        Button {
+            if let selectedModpack {
+                hasSent = peerService.sendModpack(ShareableModpack.from(appState.resolvedProfile(selectedModpack)))
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "paperplane.fill")
+                    .font(.system(size: 12))
+                Text(L.s("nearby_send"))
+                    .font(.stardew(size: 16))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.stardewGreen)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Results State
 
     @ViewBuilder
     private var resultsView: some View {
-        if let myModpack = selectedModpack, let theirModpack = peerService.receivedModpack {
-            let myMods = Set(myModpack.entries.filter(\.isEnabled).map(\.uniqueID))
-            let theirMods = Set(theirModpack.mods.map(\.uniqueID))
+        if let selectedModpack, let theirModpack = peerService.receivedModpack {
+            let myModpack = appState.resolvedProfile(selectedModpack)
+            let myMods = Set(myModpack.entries.filter(\.isEnabled).map { $0.uniqueID.lowercased() })
+            let theirMods = Set(theirModpack.mods.map { $0.uniqueID.lowercased() })
             let inBoth = myMods.intersection(theirMods)
             let onlyMine = myMods.subtracting(theirMods)
             let onlyTheirs = theirMods.subtracting(myMods)
 
             VStack(spacing: 12) {
+                if !hasSent, peerService.connectedPeer != nil { sendProfileButton }
                 if onlyMine.isEmpty && onlyTheirs.isEmpty {
                     // Perfect match
                     VStack(spacing: 8) {
@@ -470,24 +485,25 @@ struct NearbyCompareSheet: View {
 
     /// One instance per uniqueID, preferring the enabled copy when duplicates exist
     private func dedupedMods(matching ids: Set<String>) -> [Mod] {
-        let grouped = Dictionary(grouping: appState.mods.filter { ids.contains($0.id) && !$0.isBuiltIn }, by: \.id)
+        let grouped = Dictionary(grouping: appState.mods.filter { ids.contains($0.id.lowercased()) && !$0.isBuiltIn }, by: { $0.id.lowercased() })
         return grouped.values.compactMap { $0.first(where: \.isEnabled) ?? $0.first }
     }
 
     private func sendFullModpack() {
-        guard let modpack = selectedModpack else { return }
+        guard let selectedModpack else { return }
+        let modpack = appState.resolvedProfile(selectedModpack)
 
         // Always send metadata first so receiver gets the enable/disable config
         let shareable = ShareableModpack.from(modpack)
-        peerService.sendModpack(shareable)
+        guard peerService.sendModpack(shareable) else { return }
         hasSent = true
 
-        let enabledIDs = Set(modpack.entries.filter(\.isEnabled).map(\.uniqueID))
+        let enabledIDs = Set(modpack.entries.filter(\.isEnabled).map { $0.uniqueID.lowercased() })
 
         // If we know what the receiver has, only send what they're missing
         let idsToSend: Set<String>
         if let theirModpack = peerService.receivedModpack {
-            let theirIDs = Set(theirModpack.mods.map(\.uniqueID))
+            let theirIDs = Set(theirModpack.mods.map { $0.uniqueID.lowercased() })
             idsToSend = enabledIDs.subtracting(theirIDs)
         } else {
             idsToSend = enabledIDs
@@ -521,10 +537,6 @@ struct NearbyCompareSheet: View {
                     }
                 }
                 peerService.sendMods(zipURL: zipURL)
-                Task {
-                    try? await Task.sleep(for: .seconds(30))
-                    try? FileManager.default.removeItem(at: zipURL)
-                }
             } catch {
                 peerService.transferState = .error("Failed to prepare mods: \(error.localizedDescription)")
             }
@@ -540,23 +552,18 @@ struct NearbyCompareSheet: View {
             resetReceivedState()
             return
         }
-        appState.importMods(from: [zipURL])
-        try? FileManager.default.removeItem(at: zipURL)
-
-        // Save the modpack config as a profile if metadata was received
-        if let received = peerService.receivedModpack {
-            let newModpack = received.toModpack()
-            if !appState.modpacks.contains(where: { $0.name == newModpack.name }) {
-                appState.modpacks.append(newModpack)
-                try? ModpackService.saveModpacks(appState.modpacks, settings: appState.settings)
+        let received = peerService.receivedModpack
+        resetReceivedState()
+        peerService.transferState = .importing
+        Task {
+            defer { try? FileManager.default.removeItem(at: zipURL) }
+            let result = await appState.installReceivedArchive(zipURL, profile: received)
+            if let first = result.failures.first {
+                peerService.transferState = .error(first.reason)
+            } else {
+                peerService.transferState = .complete(result.mods.count)
             }
         }
-
-        let importedCount = appState.mods.count
-        peerService.transferState = .complete(importedCount)
-        SoundService.play(.bigSelect)
-
-        resetReceivedState()
     }
 
     /// User declined: discard the staged zip and clear the transfer state.
@@ -578,8 +585,8 @@ struct NearbyCompareSheet: View {
     // MARK: - Helpers
 
     private func sortedNames(ids: Set<String>, myEntries: [ModpackEntry], theirMods: [ShareableModpack.ShareableModpackMod]) -> [String] {
-        let myMap = Dictionary(myEntries.map { ($0.uniqueID, $0.name) }, uniquingKeysWith: { a, _ in a })
-        let theirMap = Dictionary(theirMods.map { ($0.uniqueID, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let myMap = Dictionary(myEntries.map { ($0.uniqueID.lowercased(), $0.name) }, uniquingKeysWith: { a, _ in a })
+        let theirMap = Dictionary(theirMods.map { ($0.uniqueID.lowercased(), $0.name) }, uniquingKeysWith: { a, _ in a })
         return ids.map { myMap[$0] ?? theirMap[$0] ?? $0 }.sorted()
     }
 

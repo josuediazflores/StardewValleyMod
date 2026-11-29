@@ -90,6 +90,60 @@ enum ModpackService {
         )
     }
 
+    /// Older collections used an empty ID; newer ones use "nexus:<listing>".
+    /// A listing can contain several independent SMAPI mods. Explicit component
+    /// entries take precedence when a player has customized the collection.
+    static func resolvedEntries(_ entries: [ModpackEntry], mods: [Mod]) -> [ModpackEntry] {
+        let byListing = Dictionary(grouping: mods.filter { $0.nexusModID != nil }, by: { $0.nexusModID! })
+            .mapValues { listing in
+                Dictionary(grouping: listing, by: { $0.id.lowercased() }).values
+                    .compactMap(preferredCopy)
+                    .sorted { $0.id.lowercased() < $1.id.lowercased() }
+            }
+
+        func isListing(_ entry: ModpackEntry) -> Bool {
+            guard let id = entry.nexusModID else { return false }
+            return entry.uniqueID.isEmpty || entry.uniqueID.lowercased() == "nexus:\(id)"
+        }
+
+        let explicitIDs = Set(entries.filter { !isListing($0) }.map { $0.uniqueID.lowercased() })
+        var result: [ModpackEntry] = []
+        var indexByID: [String: Int] = [:]
+        func append(_ entry: ModpackEntry) {
+            let id = entry.uniqueID.lowercased()
+            if let index = indexByID[id] {
+                // Saved profiles may contain both an enabled and disabled copy.
+                if entry.isEnabled && !result[index].isEnabled { result[index] = entry }
+            } else {
+                indexByID[id] = result.count
+                result.append(entry)
+            }
+        }
+
+        for var entry in entries {
+            guard isListing(entry), let listing = entry.nexusModID else {
+                append(entry)
+                continue
+            }
+            guard let installed = byListing[listing] else {
+                entry.uniqueID = "nexus:\(listing)"
+                append(entry)
+                continue
+            }
+            for mod in installed where !explicitIDs.contains(mod.id.lowercased()) {
+                append(ModpackEntry(mod: mod, isEnabled: entry.isEnabled, nexusFileID: entry.nexusFileID))
+            }
+        }
+        return result
+    }
+
+    /// Prefer the enabled copy, otherwise the latest installed version.
+    private static func preferredCopy(_ copies: [Mod]) -> Mod? {
+        copies.first(where: \.isEnabled) ?? copies.max {
+            $0.manifest.version.compare($1.manifest.version, options: .numeric) == .orderedAscending
+        }
+    }
+
     // MARK: - Apply
 
     static func applyModpack(_ modpack: Modpack, mods: [Mod], settings: AppSettings) throws -> ApplyResult {
@@ -104,33 +158,8 @@ enum ModpackService {
         // lowercased because SMAPI treats uniqueIDs case-insensitively.
         let userMods = mods.filter { !$0.isBuiltIn }
         let modsByID = Dictionary(grouping: userMods, by: { $0.id.lowercased() })
-        // Collection entries carry no SMAPI id (only a Nexus mod id), so also index by
-        // nexusModID to resolve them to already-installed mods.
-        let modsByNexusID = Dictionary(grouping: userMods.filter { $0.nexusModID != nil }, by: { $0.nexusModID! })
-
-        let entryIDs = Set(modpack.entries.map { $0.uniqueID.lowercased() })
-        let entryNexusIDs = Set(modpack.entries.compactMap { $0.nexusModID })
-
-        // An installed mod belongs to this profile if its uniqueID matches an entry
-        // (case-insensitive) OR its Nexus mod id matches an entry's — so collection
-        // mods the user already has are never treated as "not in the profile".
-        func isInProfile(_ mod: Mod) -> Bool {
-            if entryIDs.contains(mod.id.lowercased()) { return true }
-            if let nexusID = mod.nexusModID, entryNexusIDs.contains(nexusID) { return true }
-            return false
-        }
-
-        // Resolve an entry to its installed instances, falling back to nexusModID when
-        // the (normalized) uniqueID matches nothing installed.
-        func instances(for entry: ModpackEntry) -> [Mod] {
-            if let byID = modsByID[entry.uniqueID.lowercased()], !byID.isEmpty {
-                return byID
-            }
-            if let nexusID = entry.nexusModID, let byNexus = modsByNexusID[nexusID], !byNexus.isEmpty {
-                return byNexus
-            }
-            return []
-        }
+        let entries = resolvedEntries(modpack.entries, mods: mods)
+        let entryIDs = Set(entries.map { $0.uniqueID.lowercased() })
 
         func disable(_ mod: Mod) {
             do {
@@ -142,9 +171,8 @@ enum ModpackService {
         }
 
         // Process each entry in the modpack
-        for entry in modpack.entries {
-            let matched = instances(for: entry)
-            guard !matched.isEmpty else {
+        for entry in entries {
+            guard let matched = modsByID[entry.uniqueID.lowercased()] else {
                 if mods.contains(where: { $0.isBuiltIn && $0.id.caseInsensitiveCompare(entry.uniqueID) == .orderedSame }) {
                     alreadyCorrect += 1
                 } else if entry.isEnabled {
@@ -161,11 +189,7 @@ enum ModpackService {
                     for extra in matched where extra !== enabledInstance && extra.isEnabled {
                         disable(extra)
                     }
-                } else {
-                    // Several disabled copies can exist — enable the newest one
-                    let candidate = matched.max(by: {
-                        $0.manifest.version.compare($1.manifest.version, options: .numeric) == .orderedAscending
-                    }) ?? matched[0]
+                } else if let candidate = preferredCopy(matched) {
                     do {
                         try ModManagementService.enableMod(candidate, settings: settings)
                         enabledNames.append(candidate.manifest.name)
@@ -185,7 +209,7 @@ enum ModpackService {
         }
 
         // Disable mods not in the modpack (they're not part of this profile)
-        for mod in userMods where !isInProfile(mod) && mod.isEnabled {
+        for mod in userMods where !entryIDs.contains(mod.id.lowercased()) && mod.isEnabled {
             disable(mod)
         }
 
@@ -253,22 +277,18 @@ enum ModpackService {
             throw ModpackError.exportFailed("Failed to create temp directory: \(error.localizedDescription)")
         }
 
-        // Duplicate on-disk copies of one mod can exist — export the enabled one
-        let modsByID = Dictionary(grouping: mods, by: \.id)
-            .mapValues { instances in instances.first(where: \.isEnabled) ?? instances[0] }
-
-        // Copy enabled mod folders into the staging directory
+        let modsByID = Dictionary(grouping: mods, by: { $0.id.lowercased() }).compactMapValues(preferredCopy)
+        var exportedEntries = resolvedEntries(modpack.entries, mods: mods)
         let modsStaging = tempDir.appending(path: "Mods")
         try fm.createDirectory(at: modsStaging, withIntermediateDirectories: true)
 
-        // Track which entries have matching installed mods
-        let exportedEntries = modpack.entries.filter { entry in
-            guard entry.isEnabled else { return true } // keep disabled entries as-is
-            return modsByID[entry.uniqueID] != nil
-        }
-
-        for entry in modpack.entries where entry.isEnabled {
-            guard let mod = modsByID[entry.uniqueID] else { continue }
+        for index in exportedEntries.indices where exportedEntries[index].isEnabled {
+            let entry = exportedEntries[index]
+            guard let mod = modsByID[entry.uniqueID.lowercased()] else {
+                throw ModpackError.exportFailed("Install \(entry.name) before exporting this profile with files.")
+            }
+            let sameVersion = entry.version == mod.manifest.version
+            exportedEntries[index] = ModpackEntry(mod: mod, isEnabled: true, nexusFileID: sameVersion ? entry.nexusFileID : nil)
             // Mirror the subfolder so two mods sharing a folder name can't collide
             let relative = mod.subfolder.map { "\($0)/\(mod.folderName)" } ?? mod.folderName
             let destination = modsStaging.appending(path: relative)
@@ -276,7 +296,7 @@ enum ModpackService {
             try fm.copyItem(at: mod.folderURL, to: destination)
         }
 
-        // Write the modpack manifest with only entries that have matching mods
+        // Record the individual components so a recipient can reapply the same selection.
         var exportModpack = modpack
         exportModpack.entries = exportedEntries
         let manifestEncoder = JSONEncoder()
@@ -285,22 +305,25 @@ enum ModpackService {
         let manifestData = try manifestEncoder.encode(exportModpack)
         try manifestData.write(to: tempDir.appending(path: "modpack.json"), options: .atomic)
 
-        // Remove existing file at destination if present
-        if fm.fileExists(atPath: url.path(percentEncoded: false)) {
-            try fm.removeItem(at: url)
-        }
+        // Finish the new archive on the destination volume before replacing a backup.
+        let partial = url.deletingLastPathComponent().appending(path: ".smm-export-\(UUID().uuidString).zip")
+        defer { try? fm.removeItem(at: partial) }
 
-        // Create ZIP using ditto
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/ditto")
         process.arguments = ["-c", "-k", "--keepParent",
                              tempDir.path(percentEncoded: false),
-                             url.path(percentEncoded: false)]
+                             partial.path(percentEncoded: false)]
         try process.run()
         process.waitUntilExit()
 
         guard process.terminationStatus == 0 else {
             throw ModpackError.exportFailed("ditto returned exit code \(process.terminationStatus)")
+        }
+        if fm.fileExists(atPath: url.path(percentEncoded: false)) {
+            _ = try fm.replaceItemAt(url, withItemAt: partial)
+        } else {
+            try fm.moveItem(at: partial, to: url)
         }
     }
 

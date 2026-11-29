@@ -18,7 +18,7 @@ enum ModDiscoveryService {
         var mods: [Mod] = []
 
         // Skip backup folders, mirroring the previous inline "Mods_backup" guard.
-        let modFolders = ModFolderScanner.findModFolders(in: directoryURL, excluding: ["Mods_backup"], fm: fm)
+        let modFolders = ModFolderScanner.findModFolders(in: directoryURL, includeRoot: false, excluding: ["Mods_backup"], fm: fm)
         let basePath = directoryURL.resolvingSymlinksInPath().path(percentEncoded: false)
 
         for parentDir in modFolders {

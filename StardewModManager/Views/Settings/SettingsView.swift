@@ -394,6 +394,7 @@ struct GeneralSettingsTab: View {
 
     private func browseGamePath() {
         let panel = NSOpenPanel()
+        panel.treatsFilePackagesAsDirectories = true
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
@@ -401,7 +402,7 @@ struct GeneralSettingsTab: View {
         panel.message = L.s("onboarding_game_dir_hint")
 
         if panel.runModal() == .OK, let url = panel.url {
-            appState.settings.gamePath = url.path(percentEncoded: false)
+            appState.settings.gamePath = GamePathDetector.gameDirectory(at: url.path)?.path ?? url.path
             appState.loadMods()
         }
     }

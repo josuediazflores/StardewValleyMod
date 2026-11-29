@@ -288,7 +288,7 @@
 "onboarding_skip" = "スキップ";
 "onboarding_get_started" = "はじめる";
 "onboarding_game_dir" = "Stardew Valleyのゲームディレクトリを選択";
-"onboarding_game_dir_hint" = "StardewModdingAPIが含まれるフォルダに移動してください";
+"onboarding_game_dir_hint" = "Stardew Valley.dllが含まれるフォルダに移動してください";
 
 /* 設定 */
 "settings_general" = "一般";
