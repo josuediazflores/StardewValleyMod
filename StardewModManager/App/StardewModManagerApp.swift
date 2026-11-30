@@ -185,7 +185,10 @@ struct ContentView: View {
             get: { appState.errorMessage != nil },
             set: { if !$0 { appState.errorMessage = nil } }
         )) {
-            Button(L.s("common_ok")) { appState.errorMessage = nil }
+            if appState.errorMessage == InvalidGameFolder().localizedDescription {
+                Button(L.s("library_choose_game_folder")) { appState.chooseGameFolder() }
+            }
+            Button(L.s("common_ok"), role: .cancel) { appState.errorMessage = nil }
         } message: {
             Text(appState.errorMessage ?? "")
         }

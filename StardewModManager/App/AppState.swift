@@ -40,7 +40,7 @@ final class AppState {
     let settings: AppSettings
     var mods: [Mod] = []
     var sidebarSelection: SidebarItem? = .modpacks
-    var selectedModID: String?
+    var selectedModFolder: URL?
     var searchText = ""
     var filterMode: ModFilter = .all
     var sortOption: ModSortOption = .name
@@ -141,26 +141,34 @@ final class AppState {
 
     // MARK: - Mod Library
 
-    var filteredMods: [Mod] {
-        var result = mods
-
-        if !searchText.isEmpty {
-            let query = searchText.lowercased()
-            result = result.filter {
-                $0.manifest.name.lowercased().contains(query) ||
-                $0.manifest.author.lowercased().contains(query) ||
-                ($0.manifest.description?.lowercased().contains(query) ?? false)
-            }
+    func hasGameFolderForAction() -> Bool {
+        guard settings.isGamePathValid else {
+            errorMessage = InvalidGameFolder().localizedDescription
+            return false
         }
+        return true
+    }
 
+    private func matchesFilters(_ mod: Mod, query: String) -> Bool {
+        if !query.isEmpty,
+           !mod.manifest.name.lowercased().contains(query),
+           !mod.manifest.author.lowercased().contains(query),
+           !(mod.manifest.description?.lowercased().contains(query) ?? false) {
+            return false
+        }
         switch filterMode {
-        case .all: break
-        case .enabled: result = result.filter { $0.isEnabled }
-        case .disabled: result = result.filter { !$0.isEnabled }
-        case .codeMods: result = result.filter { $0.modType == .codeMod }
-        case .contentPacks: result = result.filter { $0.modType == .contentPack }
-        case .updates: result = result.filter { modUpdates[$0.id] != nil }
+        case .all: return true
+        case .enabled: return mod.isEnabled
+        case .disabled: return !mod.isEnabled
+        case .codeMods: return mod.modType == .codeMod
+        case .contentPacks: return mod.modType == .contentPack
+        case .updates: return modUpdates[mod.id] != nil
         }
+    }
+
+    var filteredMods: [Mod] {
+        let query = searchText.lowercased()
+        var result = mods.filter { matchesFilters($0, query: query) }
 
         switch sortOption {
         case .name:
@@ -173,8 +181,15 @@ final class AppState {
     }
 
     var selectedMod: Mod? {
-        guard let id = selectedModID else { return nil }
-        return mods.first { $0.id == id }
+        guard let folder = selectedModFolder, let mod = mods.first(where: { $0.installationFolder == folder }),
+              matchesFilters(mod, query: searchText.lowercased()) else { return nil }
+        return mod
+    }
+
+    func editableMods(at folders: Set<URL>) -> [Mod] {
+        guard !folders.isEmpty else { return [] }
+        let query = searchText.lowercased()
+        return mods.filter { !$0.isBuiltIn && folders.contains($0.installationFolder) && matchesFilters($0, query: query) }
     }
 
     var enabledCount: Int { mods.filter { $0.isEnabled }.count }
@@ -196,13 +211,21 @@ final class AppState {
 
     /// A move can replace a stale same-ID copy on disk; drop any in-memory Mod
     /// whose backing folder no longer exists so the list can't show phantoms.
-    func pruneStaleDuplicates(of mod: Mod) {
+    func finishMove(of mod: Mod, from previousFolder: URL) {
         let fm = FileManager.default
-        mods.removeAll {
+        let destination = mod.installationFolder
+        let selectedMoved = selectedModFolder == previousFolder
+        let displaced = mods.filter {
             $0 !== mod
                 && $0.id.caseInsensitiveCompare(mod.id) == .orderedSame
-                && ($0.folderURL.standardizedFileURL.path == mod.folderURL.standardizedFileURL.path
+                && ($0.installationFolder == destination
                     || !fm.fileExists(atPath: $0.folderURL.path(percentEncoded: false)))
+        }
+        mods.removeAll { candidate in displaced.contains { $0 === candidate } }
+        if selectedMoved {
+            selectedModFolder = destination
+        } else if displaced.contains(where: { $0.installationFolder == selectedModFolder }) {
+            selectedModFolder = nil
         }
     }
 

@@ -63,7 +63,7 @@
 "installed_choose_folder" = "选择文件夹...";
 "installed_no_results" = "没有匹配的模组";
 "installed_delete_title" = "删除 %d 个模组";
-"installed_delete_confirm" = "确定要删除这些模组吗？将从磁盘删除且无法恢复。";
+"installed_delete_confirm" = "要删除所选的模组文件夹吗？通知显示期间可以撤销删除。";
 "installed_nexus_sheet_title" = "从 Nexus URL 安装";
 "installed_nexus_sheet_desc" = "粘贴 Nexus Mods 链接以下载安装";
 "installed_nexus_placeholder" = "https://www.nexusmods.com/stardewvalley/mods/...";
@@ -84,7 +84,7 @@
 /* 模组行 */
 "row_built_in" = "内置";
 "row_update_help" = "有可用更新 - 点击打开下载页面";
-"row_missing_deps" = "缺少或已禁用依赖模组";
+"row_missing_deps" = "未满足的依赖项";
 "row_delete_help" = "删除模组";
 
 /* 模组包 */
@@ -357,3 +357,28 @@
 "modpack_builtin" = "内置";
 "onboarding_skip_setup" = "跳过设置";
 "onboarding_path_warning" = "你可以稍后在设置中完成设置。";
+
+"installed_filter" = "筛选";
+"installed_show_details" = "查看模组详情";
+"empty_enabled" = "没有已启用的模组";
+"empty_disabled" = "没有已禁用的模组";
+"empty_code" = "没有代码模组";
+"empty_packs" = "没有内容包";
+"empty_updates" = "未找到模组更新";
+"profiles_no_results" = "没有匹配的配置方案";
+"clear_search" = "清除搜索";
+"modpack_search_profiles" = "搜索配置方案…";
+"modpack_search_mods" = "搜索模组…";
+"modpack_select" = "选择";
+"modpack_select_all" = "全选";
+"modpack_deselect_all" = "取消全选";
+"modpack_enable_all" = "全部启用";
+"modpack_disable_all" = "全部禁用";
+"modpack_remove_selected" = "移除所选项";
+"modpack_selected_count" = "已选 %d 项";
+
+"library_choose_game_folder" = "选择游戏文件夹";
+"library_requires_game_folder" = "请先选择《星露谷物语》的游戏文件夹，再修改模组库。";
+"dependency_versions" = "需要 %@ · 已安装 %@";
+"dependency_unmet" = "%@ 的依赖项未满足";
+"dependency_duplicate" = "已启用多个副本。请只保留一个启用的副本。";

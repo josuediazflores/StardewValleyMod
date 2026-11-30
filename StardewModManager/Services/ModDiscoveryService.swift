@@ -2,6 +2,7 @@ import Foundation
 
 enum ModDiscoveryService {
     static func discoverMods(settings: AppSettings) -> [Mod] {
+        guard settings.isGamePathValid else { return [] }
         var mods: [Mod] = []
         let fm = FileManager.default
 

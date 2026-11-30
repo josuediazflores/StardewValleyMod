@@ -63,7 +63,7 @@
 "installed_choose_folder" = "Ordner auswählen...";
 "installed_no_results" = "Keine Mods entsprechen deiner Suche";
 "installed_delete_title" = "%d Mod(s) löschen";
-"installed_delete_confirm" = "Möchtest du diese Mods wirklich löschen? Sie werden von der Festplatte entfernt und dies kann nicht rückgängig gemacht werden.";
+"installed_delete_confirm" = "Ausgewählte Mod-Ordner löschen? Solange die Mitteilung sichtbar ist, kannst du das Löschen rückgängig machen.";
 "installed_nexus_sheet_title" = "Von Nexus-URL installieren";
 "installed_nexus_sheet_desc" = "Füge einen Nexus Mods-Link ein, um herunterzuladen und zu installieren";
 "installed_nexus_placeholder" = "https://www.nexusmods.com/stardewvalley/mods/...";
@@ -84,7 +84,7 @@
 /* Mod-Zeile */
 "row_built_in" = "Integriert";
 "row_update_help" = "Update verfügbar — klicke, um die Downloadseite zu öffnen";
-"row_missing_deps" = "Fehlende oder deaktivierte Abhängigkeiten";
+"row_missing_deps" = "Nicht erfüllte Abhängigkeiten";
 "row_delete_help" = "Mod löschen";
 
 /* Modpack */
@@ -357,3 +357,28 @@
 "modpack_builtin" = "Integriert";
 "onboarding_skip_setup" = "Einrichtung überspringen";
 "onboarding_path_warning" = "Du kannst die Einrichtung später in den Einstellungen abschließen.";
+
+"installed_filter" = "Filter";
+"installed_show_details" = "Mod-Details anzeigen";
+"empty_enabled" = "Keine aktivierten Mods";
+"empty_disabled" = "Keine deaktivierten Mods";
+"empty_code" = "Keine Code-Mods";
+"empty_packs" = "Keine Inhaltspakete";
+"empty_updates" = "Keine Mod-Updates gefunden";
+"profiles_no_results" = "Keine passenden Profile gefunden";
+"clear_search" = "Suche zurücksetzen";
+"modpack_search_profiles" = "Profile suchen …";
+"modpack_search_mods" = "Mods suchen …";
+"modpack_select" = "Auswählen";
+"modpack_select_all" = "Alle auswählen";
+"modpack_deselect_all" = "Auswahl aufheben";
+"modpack_enable_all" = "Alle aktivieren";
+"modpack_disable_all" = "Alle deaktivieren";
+"modpack_remove_selected" = "Auswahl entfernen";
+"modpack_selected_count" = "%d ausgewählt";
+
+"library_choose_game_folder" = "Spielordner auswählen";
+"library_requires_game_folder" = "Wähle den Spielordner von Stardew Valley aus, bevor du die Mod-Bibliothek änderst.";
+"dependency_versions" = "Benötigt %@ · Installiert %@";
+"dependency_unmet" = "Für %@ sind Abhängigkeiten nicht erfüllt";
+"dependency_duplicate" = "Mehrere Kopien sind aktiviert. Lass nur eine Kopie aktiviert.";

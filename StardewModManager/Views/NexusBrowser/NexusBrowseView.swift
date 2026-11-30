@@ -21,6 +21,7 @@ enum NexusBrowseTab: String, CaseIterable, Identifiable {
 struct NexusBrowseView: View {
     @Environment(AppState.self) private var appState
     @State private var selectedTab: NexusBrowseTab = .essentials
+    @FocusState private var focusedCardID: Int?
     @State private var selectedModForDetail: NexusModInfo?
 
     var body: some View {
@@ -140,15 +141,35 @@ struct NexusBrowseView: View {
                             GridItem(.adaptive(minimum: 280, maximum: 400), spacing: 20)
                         ], spacing: 20) {
                             ForEach(currentMods) { mod in
-                                NexusModCardView(mod: mod, isInstalled: installedNexusIDs.contains(mod.modId), isLikelyModpack: mod.isLikelyModpack)
-                                    .onTapGesture {
-                                        selectedModForDetail = mod
+                                let isInstalled = installedNexusIDs.contains(mod.modId)
+                                Button {
+                                    selectedModForDetail = mod
+                                } label: {
+                                    NexusModCardView(mod: mod, isInstalled: isInstalled, isLikelyModpack: mod.isLikelyModpack)
+                                        .contentShape(RoundedRectangle(cornerRadius: 12))
+                                }
+                                .buttonStyle(.plain)
+                                .focusable()
+                                .focused($focusedCardID, equals: mod.id)
+                                .onKeyPress(keys: [.return, .space]) { _ in
+                                    selectedModForDetail = mod
+                                    return .handled
+                                }
+                                .overlay {
+                                    if focusedCardID == mod.id {
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .strokeBorder(Color.textDark, lineWidth: 3)
+                                            .allowsHitTesting(false)
                                     }
-                                    .onAppear {
-                                        if selectedTab != .essentials, mod.id == currentMods.last?.id {
-                                            Task { await appState.loadMoreMods(tab: currentAppTab) }
-                                        }
+                                }
+                                .accessibilityLabel(mod.displayName)
+                                .accessibilityValue([isInstalled ? L.s("nexus_installed") : nil, mod.author, mod.summary]
+                                    .compactMap { $0 }.joined(separator: ", "))
+                                .onAppear {
+                                    if selectedTab != .essentials, mod.id == currentMods.last?.id {
+                                        Task { await appState.loadMoreMods(tab: currentAppTab) }
                                     }
+                                }
                             }
 
                             if appState.isNexusLoadingMore {

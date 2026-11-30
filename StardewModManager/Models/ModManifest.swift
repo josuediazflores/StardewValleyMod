@@ -11,7 +11,7 @@ struct ContentPackReference: Decodable, Hashable {
         } else {
             uniqueID = try container.decode(String.self, forKey: .uniqueId)
         }
-        minimumVersion = try container.decodeIfPresent(String.self, forKey: .minimumVersion)
+        minimumVersion = try container.decodeIfPresent(ManifestVersionValue.self, forKey: .minimumVersion)?.nonemptyValue
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -26,6 +26,12 @@ struct ModDependencyEntry: Decodable, Hashable {
     let minimumVersion: String?
     let isRequired: Bool
 
+    init(contentPackFor parent: ContentPackReference) {
+        uniqueID = parent.uniqueID
+        minimumVersion = parent.minimumVersion
+        isRequired = true
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
@@ -35,7 +41,7 @@ struct ModDependencyEntry: Decodable, Hashable {
             uniqueID = try container.decode(String.self, forKey: .uniqueId)
         }
 
-        minimumVersion = try container.decodeIfPresent(String.self, forKey: .minimumVersion)
+        minimumVersion = try container.decodeIfPresent(ManifestVersionValue.self, forKey: .minimumVersion)?.nonemptyValue
 
         if let req = try? container.decode(Bool.self, forKey: .isRequired) {
             isRequired = req
@@ -72,7 +78,7 @@ struct ModManifest: Decodable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
         author = try container.decode(String.self, forKey: .author)
-        version = try container.decode(String.self, forKey: .version)
+        version = try container.decode(ManifestVersionValue.self, forKey: .version).value
         description = try container.decodeIfPresent(String.self, forKey: .description)
 
         if let id = try? container.decode(String.self, forKey: .uniqueID) {
@@ -85,8 +91,8 @@ struct ModManifest: Decodable, Hashable {
         contentPackFor = try container.decodeIfPresent(ContentPackReference.self, forKey: .contentPackFor)
         dependencies = try container.decodeIfPresent([ModDependencyEntry].self, forKey: .dependencies)
         updateKeys = try container.decodeIfPresent([String].self, forKey: .updateKeys)
-        minimumApiVersion = try container.decodeIfPresent(String.self, forKey: .minimumApiVersion)
-        minimumGameVersion = try container.decodeIfPresent(String.self, forKey: .minimumGameVersion)
+        minimumApiVersion = try container.decodeIfPresent(ManifestVersionValue.self, forKey: .minimumApiVersion)?.nonemptyValue
+        minimumGameVersion = try container.decodeIfPresent(ManifestVersionValue.self, forKey: .minimumGameVersion)?.nonemptyValue
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -102,5 +108,43 @@ struct ModManifest: Decodable, Hashable {
         case updateKeys = "UpdateKeys"
         case minimumApiVersion = "MinimumApiVersion"
         case minimumGameVersion = "MinimumGameVersion"
+    }
+}
+
+/// Older SMAPI manifests may encode a version as an object instead of a string.
+private struct ManifestVersionValue: Decodable {
+    let value: String
+    var nonemptyValue: String? { value.isEmpty ? nil : value }
+
+    init(from decoder: Decoder) throws {
+        if let string = try? decoder.singleValueContainer().decode(String.self) {
+            value = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            return
+        }
+
+        let object = try decoder.container(keyedBy: ObjectKey.self)
+        func field<T: Decodable>(_ name: String, as type: T.Type) throws -> T? {
+            guard let key = object.allKeys.first(where: { $0.stringValue.caseInsensitiveCompare(name) == .orderedSame })
+            else { return nil }
+            return try object.decodeIfPresent(type, forKey: key)
+        }
+
+        let major = try field("MajorVersion", as: Int32.self) ?? 0
+        let minor = try field("MinorVersion", as: Int32.self) ?? 0
+        let patch = try field("PatchVersion", as: Int32.self) ?? 0
+        let prerelease = try field("PrereleaseTag", as: String.self)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let core = "\(major).\(minor).\(patch)"
+        if let prerelease, !prerelease.isEmpty {
+            value = "\(core)-\(prerelease)"
+        } else {
+            value = core
+        }
+    }
+
+    private struct ObjectKey: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { return nil }
     }
 }

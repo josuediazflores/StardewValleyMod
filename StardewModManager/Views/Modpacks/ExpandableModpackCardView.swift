@@ -216,10 +216,22 @@ struct ExpandableModpackCardView: View {
         let installedIDs = Set(appState.mods.map { $0.id.lowercased() })
 
         if entries.isEmpty {
-            Text(L.s("modpack_no_mods"))
-                .font(.stardew(size: 14))
-                .foregroundStyle(Color.textMuted)
-                .frame(maxWidth: .infinity, minHeight: 100)
+            let hasEntries = !modpack.entries.isEmpty || !appState.mods.isEmpty
+            let isSearching = !searchText.isEmpty || !appState.searchText.isEmpty
+            VStack(spacing: 8) {
+                if hasEntries {
+                    Text(isSearching ? L.s("installed_no_results") : appState.filterMode.emptyMessage)
+                    Button(L.s("menu_show_all")) {
+                        searchText = ""
+                        appState.searchText = ""
+                        appState.filterMode = .all
+                    }
+                } else {
+                    Text(L.s("modpack_no_mods"))
+                }
+            }
+            .foregroundStyle(Color.textMedium)
+            .frame(maxWidth: .infinity, minHeight: 100)
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {

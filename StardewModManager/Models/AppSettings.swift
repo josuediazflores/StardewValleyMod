@@ -43,7 +43,7 @@ final class AppSettings {
             return UUID(uuidString: value)
         }
         set {
-            guard !gamePath.isEmpty else { return }
+            guard isGamePathValid else { return }
             var selections = defaults.dictionary(forKey: DefaultsKey.activeModpacks) as? [String: String] ?? [:]
             selections[libraryKey] = newValue?.uuidString
             defaults.set(selections, forKey: DefaultsKey.activeModpacks)
@@ -99,11 +99,22 @@ final class AppSettings {
     }
 
     var isSMAPIInstalled: Bool {
-        FileManager.default.isExecutableFile(atPath: smapiURL.path(percentEncoded: false))
+        isGamePathValid && FileManager.default.isExecutableFile(atPath: smapiURL.path(percentEncoded: false))
     }
 
     var isGamePathValid: Bool {
-        GamePathDetector.gameDirectory(at: gamePath) != nil
+        gamePath.hasPrefix("/") && GamePathDetector.containsGameFiles(URL(filePath: gamePath))
+    }
+
+    func selectGameFolder(_ url: URL) throws {
+        guard let directory = GamePathDetector.gameDirectory(at: url.path(percentEncoded: false)) else {
+            throw InvalidGameFolder()
+        }
+        gamePath = directory.path(percentEncoded: false)
+    }
+
+    func requireGameFolder() throws {
+        guard isGamePathValid else { throw InvalidGameFolder() }
     }
 
     /// File operations only read library paths. Pin the path before leaving the main actor.
@@ -131,7 +142,7 @@ final class AppSettings {
         showSMAPIConsole = defaults.object(forKey: DefaultsKey.showSMAPIConsole) == nil ? true : defaults.bool(forKey: DefaultsKey.showSMAPIConsole)
         language = defaults.string(forKey: DefaultsKey.appLanguage) ?? "system"
         if let saved = defaults.string(forKey: DefaultsKey.gamePath), !saved.isEmpty {
-            gamePath = GamePathDetector.gameDirectory(at: saved)?.path ?? saved
+            gamePath = GamePathDetector.gameDirectory(at: saved)?.path(percentEncoded: false) ?? saved
             // Existing users already have a game path — skip onboarding
             if !hasCompletedOnboarding {
                 hasCompletedOnboarding = true

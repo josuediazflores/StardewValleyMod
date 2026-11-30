@@ -14,6 +14,7 @@ enum GameLauncherError: LocalizedError {
 
 enum GameLauncherService {
     static func launch(settings: AppSettings) throws {
+        try settings.requireGameFolder()
         let smapiPath = settings.smapiURL.path(percentEncoded: false)
 
         guard FileManager.default.isExecutableFile(atPath: smapiPath) else {

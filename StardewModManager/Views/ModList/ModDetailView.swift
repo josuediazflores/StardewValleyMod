@@ -115,7 +115,7 @@ struct ModDetailView: View {
                             .foregroundStyle(Color.textMuted)
                             .tracking(0.5)
 
-                        ForEach(mod.resolvedDependencies) { dep in
+                        ForEach(Array(mod.resolvedDependencies.enumerated()), id: \.offset) { _, dep in
                             HStack(spacing: 8) {
                                 Image(systemName: depIcon(dep.status))
                                     .font(.system(size: 12))
@@ -125,6 +125,11 @@ struct ModDetailView: View {
                                     Text(dep.modName ?? dep.entry.uniqueID)
                                         .font(.system(size: 12))
                                         .foregroundStyle(Color.textDark)
+                                    if let issue = dep.status.issueDescription {
+                                        Text(issue)
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(Color.textLight)
+                                    }
                                     if !dep.entry.isRequired {
                                         Text(L.s("detail_optional"))
                                             .font(.system(size: 10))
@@ -187,6 +192,7 @@ struct ModDetailView: View {
         switch status {
         case .satisfied: return "checkmark.circle.fill"
         case .missing: return "xmark.circle.fill"
+        case .versionMismatch, .duplicate: return "exclamationmark.triangle.fill"
         case .disabled: return "pause.circle.fill"
         }
     }
@@ -194,7 +200,7 @@ struct ModDetailView: View {
     private func depColor(_ status: DependencyStatus) -> Color {
         switch status {
         case .satisfied: return .stardewGreen
-        case .missing: return .stardewRed
+        case .missing, .versionMismatch, .duplicate: return .stardewRed
         case .disabled: return .stardewOrange
         }
     }

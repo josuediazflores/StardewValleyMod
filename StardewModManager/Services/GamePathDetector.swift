@@ -1,5 +1,9 @@
 import Foundation
 
+struct InvalidGameFolder: LocalizedError {
+    var errorDescription: String? { L.s("library_requires_game_folder") }
+}
+
 enum GamePathDetector {
     private static let standardPaths = [
         // Steam
@@ -27,12 +31,14 @@ enum GamePathDetector {
 
     /// Both Steam's game folder and a standalone .app can wrap the actual game in Contents/MacOS.
     static func gameDirectory(at path: String) -> URL? {
-        guard !path.isEmpty else { return nil }
+        guard path.hasPrefix("/") else { return nil }
         let selected = URL(filePath: path, directoryHint: .isDirectory)
-        return [selected, selected.appending(path: "Contents/MacOS")].first { directory in
-            ["Stardew Valley.dll", "Stardew Valley.deps.json"].allSatisfy { name in
-                (try? directory.appending(path: name).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
-            }
+        return [selected, selected.appending(path: "Contents/MacOS")].first(where: containsGameFiles)
+    }
+
+    static func containsGameFiles(_ directory: URL) -> Bool {
+        ["Stardew Valley.dll", "Stardew Valley.deps.json"].allSatisfy { name in
+            (try? directory.appending(path: name).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
         }
     }
 

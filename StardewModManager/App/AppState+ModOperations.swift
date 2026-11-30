@@ -23,11 +23,16 @@ extension AppState {
 
     func performEnableMod(_ mod: Mod) {
         do {
+            let previousFolder = mod.installationFolder
             try ModManagementService.enableMod(mod, settings: settings)
-            pruneStaleDuplicates(of: mod)
+            finishMove(of: mod, from: previousFolder)
             DependencyResolver.resolveAll(mods: mods)
             syncActiveModpackEntry(mod: mod, isEnabled: true)
-            showToast("\(mod.manifest.name) enabled", type: .success)
+            if let warning = DependencyResolver.warning(for: mod) {
+                showToast(warning.message, type: .warning)
+            } else {
+                showToast("\(mod.manifest.name) enabled", type: .success)
+            }
             SoundService.play(.click)
         } catch {
             errorMessage = error.localizedDescription
@@ -36,8 +41,9 @@ extension AppState {
 
     func performDisableMod(_ mod: Mod) {
         do {
+            let previousFolder = mod.installationFolder
             try ModManagementService.disableMod(mod, settings: settings)
-            pruneStaleDuplicates(of: mod)
+            finishMove(of: mod, from: previousFolder)
             DependencyResolver.resolveAll(mods: mods)
             syncActiveModpackEntry(mod: mod, isEnabled: false)
             showToast("\(mod.manifest.name) disabled", type: .info)
@@ -212,9 +218,9 @@ extension AppState {
             }
             return ImportResult(mods: imported, failures: failures)
         }
-        if sameLibrary { modpacks = profiles }
         do {
             try ModpackService.saveModpacks(profiles, settings: librarySettings)
+            if sameLibrary { modpacks = profiles }
         } catch {
             failures.append(ImportFailure(name: "Profile", reason: error.localizedDescription))
         }
@@ -235,7 +241,7 @@ extension AppState {
         var stagingURLs: [URL] = []
         var deletedMods: [Mod] = []
 
-        for mod in modsToDelete {
+        for mod in modsToDelete where !mod.isBuiltIn {
             do {
                 let stagingURL = try ModManagementService.trashMod(mod, settings: settings)
                 originalURLs.append(mod.folderURL)
@@ -246,7 +252,7 @@ extension AppState {
                 // Drop only the trashed on-disk instance; a same-ID duplicate copy
                 // (a supported state) at a different path must survive.
                 mods.removeAll { $0.folderURL.standardizedFileURL.path == mod.folderURL.standardizedFileURL.path }
-                if selectedModID == mod.id { selectedModID = nil }
+                if selectedModFolder == mod.installationFolder { selectedModFolder = nil }
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -360,35 +366,37 @@ extension AppState {
 
     // MARK: - Batch Operations
 
-    func batchEnableMods(_ ids: Set<String>) {
-        var enabledCount = 0
+    func batchEnableMods(_ folders: Set<URL>) {
+        var enabledMods: [Mod] = []
         var failedCount = 0
-        for id in ids {
-            guard let mod = mods.first(where: { $0.id == id }), !mod.isEnabled, !mod.isBuiltIn else { continue }
+        for mod in editableMods(at: folders) where !mod.isEnabled {
             do {
+                let previousFolder = mod.installationFolder
                 try ModManagementService.enableMod(mod, settings: settings)
-                pruneStaleDuplicates(of: mod)
+                finishMove(of: mod, from: previousFolder)
                 syncActiveModpackEntry(mod: mod, isEnabled: true)
-                enabledCount += 1
+                enabledMods.append(mod)
             } catch { failedCount += 1 }
         }
         DependencyResolver.resolveAll(mods: mods)
         if failedCount > 0 {
             showToast("\(failedCount) mod\(failedCount == 1 ? "" : "s") failed to enable", type: .warning)
-        } else if enabledCount > 0 {
-            showToast("\(enabledCount) mod\(enabledCount == 1 ? "" : "s") enabled", type: .success)
+        } else if let warning = enabledMods.compactMap({ DependencyResolver.warning(for: $0) }).first {
+            showToast(warning.message, type: .warning)
+        } else if !enabledMods.isEmpty {
+            showToast("\(enabledMods.count) mod\(enabledMods.count == 1 ? "" : "s") enabled", type: .success)
             SoundService.play(.bigSelect)
         }
     }
 
-    func batchDisableMods(_ ids: Set<String>) {
+    func batchDisableMods(_ folders: Set<URL>) {
         var disabledCount = 0
         var failedCount = 0
-        for id in ids {
-            guard let mod = mods.first(where: { $0.id == id }), mod.isEnabled, !mod.isBuiltIn else { continue }
+        for mod in editableMods(at: folders) where mod.isEnabled {
             do {
+                let previousFolder = mod.installationFolder
                 try ModManagementService.disableMod(mod, settings: settings)
-                pruneStaleDuplicates(of: mod)
+                finishMove(of: mod, from: previousFolder)
                 // Sync only after the disk move succeeds, mirroring batchEnableMods,
                 // so a failed move can't leave the profile recording a wrong state.
                 syncActiveModpackEntry(mod: mod, isEnabled: false)

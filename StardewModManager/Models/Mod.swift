@@ -20,6 +20,19 @@ enum DependencyStatus: Equatable {
     case satisfied
     case missing
     case disabled
+    case duplicate
+    case versionMismatch(required: String, installed: String)
+
+    var issueDescription: String? {
+        switch self {
+        case .satisfied: return nil
+        case .missing: return L.s("modpack_missing")
+        case .disabled: return L.s("detail_disabled")
+        case .duplicate: return L.s("dependency_duplicate")
+        case let .versionMismatch(required, installed):
+            return L.s("dependency_versions", required, installed)
+        }
+    }
 }
 
 struct ResolvedDependency: Identifiable {
@@ -28,6 +41,12 @@ struct ResolvedDependency: Identifiable {
     let modName: String?
 
     var id: String { entry.uniqueID }
+
+    var blocksLoading: Bool {
+        // SMAPI also checks the minimum version of optional dependencies when present.
+        if case .versionMismatch = status { return true }
+        return entry.isRequired && status != .satisfied
+    }
 }
 
 enum ModFilter: String, CaseIterable, Identifiable {
@@ -48,6 +67,17 @@ enum ModFilter: String, CaseIterable, Identifiable {
         case .codeMods: L.s("filter_code_mods")
         case .contentPacks: L.s("filter_content_packs")
         case .updates: L.s("filter_updates")
+        }
+    }
+
+    var emptyMessage: String {
+        switch self {
+        case .all: L.s("installed_no_mods")
+        case .enabled: L.s("empty_enabled")
+        case .disabled: L.s("empty_disabled")
+        case .codeMods: L.s("empty_code")
+        case .contentPacks: L.s("empty_packs")
+        case .updates: L.s("empty_updates")
         }
     }
 
@@ -91,6 +121,11 @@ final class Mod: Identifiable, Hashable {
 
     var resolvedDependencies: [ResolvedDependency] = []
 
+    /// SMAPI IDs identify mods across profiles. Installed rows identify one folder on disk.
+    var installationFolder: URL {
+        URL(filePath: folderURL.path(percentEncoded: false), directoryHint: .isDirectory).standardizedFileURL
+    }
+
     var modType: ModType {
         if manifest.entryDll != nil { return .codeMod }
         if manifest.contentPackFor != nil { return .contentPack }
@@ -114,7 +149,7 @@ final class Mod: Identifiable, Hashable {
         self.folderName = folderName
         self.folderURL = folderURL
         self.isEnabled = isEnabled
-        self.isBuiltIn = manifest.uniqueID.hasPrefix("SMAPI.")
+        self.isBuiltIn = manifest.uniqueID.lowercased().hasPrefix("smapi.")
         self.subfolder = subfolder
         self.dateAdded = dateAdded
     }

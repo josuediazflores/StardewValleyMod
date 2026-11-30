@@ -27,6 +27,7 @@ extension AppState {
         }
 
         NSApp.activate(ignoringOtherApps: true)
+        guard hasGameFolderForAction() else { return }
         Task {
             do {
                 let links: [NexusDownloadLink]
@@ -147,6 +148,7 @@ extension AppState {
 
     /// Downloads a specific Nexus file and stages it for the modpack picker.
     func downloadNexusFile(modId: Int, fileId: Int) async {
+        guard hasGameFolderForAction() else { return }
         do {
             let links = try await nexusAPI.downloadLinks(modId: modId, fileId: fileId)
             guard let link = links.first else {
@@ -281,6 +283,7 @@ extension AppState {
     }
 
     func downloadAndInstallMod(modId: Int, fileId: Int) async {
+        guard hasGameFolderForAction() else { return }
         isNexusLoading = true
         nexusError = nil
         do {
@@ -326,6 +329,7 @@ extension AppState {
     }
 
     func openWebDownloadSheet(modId: Int, modName: String) {
+        guard hasGameFolderForAction() else { return }
         let url = URL(string: "https://www.nexusmods.com/stardewvalley/mods/\(modId)?tab=files")!
         webDownloadModName = modName
         webDownloadURL = url

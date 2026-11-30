@@ -63,7 +63,7 @@
 "installed_choose_folder" = "Scegli cartella...";
 "installed_no_results" = "Nessuna mod corrisponde alla ricerca";
 "installed_delete_title" = "Elimina %d mod";
-"installed_delete_confirm" = "Vuoi davvero eliminare queste mod? Verranno rimosse dal disco e non sarà possibile annullare.";
+"installed_delete_confirm" = "Eliminare le cartelle delle mod selezionate? Puoi annullare l’eliminazione finché la notifica è visibile.";
 "installed_nexus_sheet_title" = "Installa da URL Nexus";
 "installed_nexus_sheet_desc" = "Incolla un link di Nexus Mods per scaricare e installare";
 "installed_nexus_placeholder" = "https://www.nexusmods.com/stardewvalley/mods/...";
@@ -84,7 +84,7 @@
 /* Riga mod */
 "row_built_in" = "Integrata";
 "row_update_help" = "Aggiornamento disponibile — clicca per aprire la pagina di download";
-"row_missing_deps" = "Dipendenze mancanti o disattivate";
+"row_missing_deps" = "Dipendenze non soddisfatte";
 "row_delete_help" = "Elimina mod";
 
 /* Modpack */
@@ -357,3 +357,28 @@
 "modpack_builtin" = "Integrato";
 "onboarding_skip_setup" = "Salta configurazione";
 "onboarding_path_warning" = "Puoi completare la configurazione più tardi nelle Impostazioni.";
+
+"installed_filter" = "Filtro";
+"installed_show_details" = "Mostra dettagli della mod";
+"empty_enabled" = "Nessuna mod attivata";
+"empty_disabled" = "Nessuna mod disattivata";
+"empty_code" = "Nessuna mod di codice";
+"empty_packs" = "Nessun pacchetto di contenuti";
+"empty_updates" = "Nessun aggiornamento delle mod trovato";
+"profiles_no_results" = "Nessun profilo corrisponde alla ricerca";
+"clear_search" = "Cancella ricerca";
+"modpack_search_profiles" = "Cerca profili…";
+"modpack_search_mods" = "Cerca mod…";
+"modpack_select" = "Seleziona";
+"modpack_select_all" = "Seleziona tutto";
+"modpack_deselect_all" = "Deseleziona tutto";
+"modpack_enable_all" = "Attiva tutte";
+"modpack_disable_all" = "Disattiva tutte";
+"modpack_remove_selected" = "Rimuovi selezione";
+"modpack_selected_count" = "Selezionate: %d";
+
+"library_choose_game_folder" = "Scegli cartella del gioco";
+"library_requires_game_folder" = "Scegli la cartella di Stardew Valley prima di modificare la raccolta di mod.";
+"dependency_versions" = "Versione richiesta %@ · Versione installata %@";
+"dependency_unmet" = "Alcune dipendenze di %@ non sono soddisfatte";
+"dependency_duplicate" = "Più copie sono attive. Lasciane attiva solo una.";

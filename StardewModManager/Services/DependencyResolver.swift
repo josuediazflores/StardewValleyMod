@@ -9,49 +9,39 @@ struct DependencyWarning {
 enum DependencyResolver {
     /// Resolves dependencies for all mods and populates their resolvedDependencies.
     static func resolveAll(mods: [Mod]) {
-        // SMAPI treats uniqueIDs case-insensitively; key by lowercased id and, when
-        // duplicate on-disk copies share an id, prefer the enabled one for status.
-        let lookup = Dictionary(mods.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { $0.isEnabled ? $0 : $1 })
-
+        let lookup = installedByID(mods)
         for mod in mods {
-            var resolved: [ResolvedDependency] = []
+            mod.resolvedDependencies = resolve(mod: mod, lookup: lookup)
+        }
+    }
 
-            // Check explicit dependencies
-            if let deps = mod.manifest.dependencies {
-                for dep in deps {
-                    let status: DependencyStatus
-                    let depName: String?
+    private static func installedByID(_ mods: [Mod]) -> [String: [Mod]] {
+        Dictionary(grouping: mods, by: { $0.id.lowercased() })
+    }
 
-                    if let depMod = lookup[dep.uniqueID.lowercased()] {
-                        depName = depMod.manifest.name
-                        status = depMod.isEnabled ? .satisfied : .disabled
-                    } else {
-                        depName = nil
-                        status = .missing
-                    }
-
-                    resolved.append(ResolvedDependency(entry: dep, status: status, modName: depName))
-                }
-            }
-
-            // Check ContentPackFor reference
-            if let cpf = mod.manifest.contentPackFor {
-                let dep = ModDependencyEntry(uniqueID: cpf.uniqueID)
-                let status: DependencyStatus
-                let depName: String?
-
-                if let depMod = lookup[cpf.uniqueID.lowercased()] {
-                    depName = depMod.manifest.name
-                    status = depMod.isEnabled ? .satisfied : .disabled
+    private static func resolve(mod: Mod, lookup: [String: [Mod]]) -> [ResolvedDependency] {
+        var entries = mod.manifest.dependencies ?? []
+        if let parent = mod.manifest.contentPackFor {
+            entries.append(ModDependencyEntry(contentPackFor: parent))
+        }
+        return entries.map { entry in
+            let copies = lookup[entry.uniqueID.lowercased()] ?? []
+            let enabled = copies.filter(\.isEnabled)
+            let status: DependencyStatus
+            if enabled.count > 1 {
+                // SMAPI skips every enabled copy of a duplicated ID.
+                return ResolvedDependency(entry: entry, status: .duplicate, modName: nil)
+            } else if let active = enabled.first {
+                if let minimum = entry.minimumVersion,
+                   !SMAPIModVersion.satisfies(installed: active.manifest.version, minimum: minimum) {
+                    status = .versionMismatch(required: minimum, installed: active.manifest.version)
                 } else {
-                    depName = nil
-                    status = .missing
+                    status = .satisfied
                 }
-
-                resolved.append(ResolvedDependency(entry: dep, status: status, modName: depName))
+            } else {
+                status = copies.isEmpty ? .missing : .disabled
             }
-
-            mod.resolvedDependencies = resolved
+            return ResolvedDependency(entry: entry, status: status, modName: (enabled.first ?? copies.first)?.manifest.name)
         }
     }
 
@@ -85,49 +75,22 @@ enum DependencyResolver {
         )
     }
 
-    /// Checks what dependencies are missing/disabled when enabling a mod.
     static func checkEnableRequirements(mod: Mod, allMods: [Mod]) -> DependencyWarning? {
-        // Key by lowercased id (SMAPI is case-insensitive); prefer the enabled copy.
-        let lookup = Dictionary(allMods.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { $0.isEnabled ? $0 : $1 })
-        var issues: [String] = []
-
-        if let deps = mod.manifest.dependencies {
-            for dep in deps where dep.isRequired {
-                if let depMod = lookup[dep.uniqueID.lowercased()] {
-                    if !depMod.isEnabled {
-                        issues.append("\"\(depMod.manifest.name)\" is disabled")
-                    }
-                } else {
-                    issues.append("\"\(dep.uniqueID)\" is not installed")
-                }
-            }
-        }
-
-        if let cpf = mod.manifest.contentPackFor {
-            if let depMod = lookup[cpf.uniqueID.lowercased()] {
-                if !depMod.isEnabled {
-                    issues.append("\"\(depMod.manifest.name)\" is disabled")
-                }
-            } else {
-                issues.append("\"\(cpf.uniqueID)\" is not installed")
-            }
-        }
-
-        if issues.isEmpty { return nil }
-
-        return DependencyWarning(
-            modName: mod.manifest.name,
-            dependentMods: issues,
-            message: "Enabling \"\(mod.manifest.name)\" has unmet dependencies:\n\(issues.joined(separator: "\n"))"
-        )
+        warning(for: mod, dependencies: resolve(mod: mod, lookup: installedByID(allMods)))
     }
-}
 
-// Allow creating a dependency entry for ContentPackFor checks
-extension ModDependencyEntry {
-    init(uniqueID: String) {
-        self.uniqueID = uniqueID
-        self.minimumVersion = nil
-        self.isRequired = true
+    static func warning(for mod: Mod) -> DependencyWarning? {
+        warning(for: mod, dependencies: mod.resolvedDependencies)
+    }
+
+    private static func warning(for mod: Mod, dependencies: [ResolvedDependency]) -> DependencyWarning? {
+        let issues = dependencies.filter(\.blocksLoading).compactMap { dependency -> String? in
+            guard let detail = dependency.status.issueDescription else { return nil }
+            return "\(dependency.modName ?? dependency.entry.uniqueID) (\(detail))"
+        }
+        guard !issues.isEmpty else { return nil }
+        let heading = L.s("dependency_unmet", mod.manifest.name)
+        return DependencyWarning(modName: mod.manifest.name, dependentMods: issues,
+                                 message: ([heading] + issues).joined(separator: "\n"))
     }
 }

@@ -24,6 +24,7 @@ enum ModpackService {
     // MARK: - Persistence
 
     static func loadModpacks(settings: AppSettings) -> [Modpack] {
+        guard settings.isGamePathValid else { return [] }
         let fm = FileManager.default
         let fileURL = settings.modpacksDirectoryURL.appending(path: modpacksFileName)
 
@@ -45,6 +46,7 @@ enum ModpackService {
     }
 
     static func saveModpacks(_ modpacks: [Modpack], settings: AppSettings) throws {
+        try settings.requireGameFolder()
         let fm = FileManager.default
         let dirURL = settings.modpacksDirectoryURL
 
@@ -147,6 +149,7 @@ enum ModpackService {
     // MARK: - Apply
 
     static func applyModpack(_ modpack: Modpack, mods: [Mod], settings: AppSettings) throws -> ApplyResult {
+        try settings.requireGameFolder()
         var enabledNames: [String] = []
         var disabledNames: [String] = []
         var missingEntries: [ModpackEntry] = []
@@ -225,6 +228,7 @@ enum ModpackService {
     // MARK: - Delete
 
     static func deleteModpack(_ modpack: Modpack, settings: AppSettings) throws {
+        try settings.requireGameFolder()
         var modpacks = loadModpacks(settings: settings)
 
         guard let index = modpacks.firstIndex(where: { $0.id == modpack.id }) else {
@@ -402,6 +406,7 @@ enum ModpackService {
     }
 
     static func importFromZIP(at url: URL, settings: AppSettings, existingMods: [Mod] = []) throws -> (Modpack, [Mod]) {
+        try settings.requireGameFolder()
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? fm.removeItem(at: tempDir) }

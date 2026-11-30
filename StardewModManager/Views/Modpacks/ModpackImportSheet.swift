@@ -95,6 +95,9 @@ struct ModpackImportSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.stardewRed.opacity(0.1))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
+                        if error == InvalidGameFolder().localizedDescription {
+                            Button(L.s("library_choose_game_folder")) { appState.chooseGameFolder() }
+                        }
                     }
                 }
                 .padding(20)

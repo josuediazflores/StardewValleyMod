@@ -60,7 +60,7 @@ enum SMAPIInstallService {
 
     static func downloadAndInstall(to gamePath: String) async throws {
         guard let gameDir = GamePathDetector.gameDirectory(at: gamePath) else {
-            throw SMAPIInstallError.invalidGameDirectory
+            throw InvalidGameFolder()
         }
         let release = try await fetchLatestRelease()
         let (tempZipURL, response) = try await URLSession.shared.download(from: release.downloadURL)
@@ -72,6 +72,7 @@ enum SMAPIInstallService {
     }
 
     static func install(archive: URL, releaseVersion: String, gameDirectory: URL) throws {
+        guard GamePathDetector.containsGameFiles(gameDirectory) else { throw InvalidGameFolder() }
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appending(path: "SMAPIInstall-\(UUID().uuidString)")
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -115,7 +116,6 @@ enum SMAPIInstallService {
         case fetchFailed
         case noDownloadURL
         case downloadFailed
-        case invalidGameDirectory
         case installFilesNotFound
         case installFailed(String)
 
@@ -124,7 +124,6 @@ enum SMAPIInstallService {
             case .fetchFailed: return "Could not fetch SMAPI release info from GitHub."
             case .noDownloadURL: return "The latest SMAPI release has no matching installer archive."
             case .downloadFailed: return "Failed to download the SMAPI installer."
-            case .invalidGameDirectory: return "Choose the Stardew Valley game folder containing Stardew Valley.dll."
             case .installFilesNotFound: return "Could not find SMAPI install files in the downloaded archive."
             case .installFailed(let details):
                 return details.isEmpty ? "The SMAPI installer did not finish successfully." : "SMAPI installation failed.\n\(details)"

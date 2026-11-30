@@ -63,7 +63,7 @@
 "installed_choose_folder" = "폴더 선택...";
 "installed_no_results" = "검색 결과와 일치하는 모드가 없습니다";
 "installed_delete_title" = "%d개 모드 삭제";
-"installed_delete_confirm" = "이 모드를 삭제하시겠습니까? 디스크에서 제거되며 되돌릴 수 없습니다.";
+"installed_delete_confirm" = "선택한 모드 폴더를 삭제할까요? 알림이 표시되는 동안에는 삭제를 취소할 수 있습니다.";
 "installed_nexus_sheet_title" = "Nexus URL로 설치";
 "installed_nexus_sheet_desc" = "Nexus Mods 링크를 붙여넣어 다운로드 및 설치";
 "installed_nexus_placeholder" = "https://www.nexusmods.com/stardewvalley/mods/...";
@@ -84,7 +84,7 @@
 /* 모드 행 */
 "row_built_in" = "기본 제공";
 "row_update_help" = "업데이트 가능 — 클릭하여 다운로드 페이지 열기";
-"row_missing_deps" = "필수 의존 모드가 누락되었거나 비활성화됨";
+"row_missing_deps" = "충족되지 않은 종속성";
 "row_delete_help" = "모드 삭제";
 
 /* 모드팩 */
@@ -357,3 +357,28 @@
 "modpack_builtin" = "기본 제공";
 "onboarding_skip_setup" = "설정 건너뛰기";
 "onboarding_path_warning" = "설정은 나중에 설정에서 완료할 수 있습니다.";
+
+"installed_filter" = "필터";
+"installed_show_details" = "모드 세부 정보 보기";
+"empty_enabled" = "활성화된 모드가 없습니다";
+"empty_disabled" = "비활성화된 모드가 없습니다";
+"empty_code" = "코드 모드가 없습니다";
+"empty_packs" = "콘텐츠 팩이 없습니다";
+"empty_updates" = "모드 업데이트를 찾지 못했습니다";
+"profiles_no_results" = "검색과 일치하는 프로필이 없습니다";
+"clear_search" = "검색 지우기";
+"modpack_search_profiles" = "프로필 검색…";
+"modpack_search_mods" = "모드 검색…";
+"modpack_select" = "선택";
+"modpack_select_all" = "모두 선택";
+"modpack_deselect_all" = "모두 선택 해제";
+"modpack_enable_all" = "모두 활성화";
+"modpack_disable_all" = "모두 비활성화";
+"modpack_remove_selected" = "선택 항목 제거";
+"modpack_selected_count" = "%d개 선택됨";
+
+"library_choose_game_folder" = "게임 폴더 선택";
+"library_requires_game_folder" = "모드 라이브러리를 변경하려면 먼저 스타듀 밸리 게임 폴더를 선택하세요.";
+"dependency_versions" = "필요한 버전 %@ · 설치된 버전 %@";
+"dependency_unmet" = "%@의 종속성이 충족되지 않았습니다";
+"dependency_duplicate" = "여러 복사본이 활성화되어 있습니다. 하나만 활성화해 주세요.";

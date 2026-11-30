@@ -62,35 +62,28 @@ struct NexusModCardView: View {
                 .lineLimit(2)
 
             Text(mod.summary ?? "")
-                .font(.system(size: 11))
-                .foregroundStyle(Color.textLight)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.textMedium)
                 .lineLimit(3)
 
             HStack {
-                Label(mod.author ?? "Unknown", systemImage: "person")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.textMuted)
-
-                Spacer()
-
-                if let dateStr = L.formatISO(mod.updatedAt) ?? L.formatISO(mod.createdAt) {
-                    Label(dateStr, systemImage: "clock")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.textMuted)
+                if let author = mod.author {
+                    Label(author, systemImage: "person")
+                        .lineLimit(1)
                 }
-
+                Spacer(minLength: 4)
+                if let date = L.formatISO(mod.updatedAt) ?? L.formatISO(mod.createdAt) {
+                    Label(date, systemImage: "clock")
+                }
                 if let downloads = mod.modDownloads {
                     Label(formatNumber(downloads), systemImage: "arrow.down.circle")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.textMuted)
                 }
-
                 if let endorsements = mod.endorsementCount {
                     Label(formatNumber(endorsements), systemImage: "hand.thumbsup")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.textMuted)
                 }
             }
+            .font(.system(size: 12))
+            .foregroundStyle(Color.textMedium)
         }
         .padding()
         .background(

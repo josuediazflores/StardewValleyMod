@@ -130,16 +130,25 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain)
 
-                HStack(spacing: 6) {
-                    // Color-only dot is decorative; the adjacent text carries the state.
-                    Circle()
-                        .fill(appState.settings.isSMAPIInstalled ? Color.stardewGreen : Color.stardewRed)
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                    Text(appState.settings.isSMAPIInstalled ? L.s("sidebar_smapi_ready") : L.s("sidebar_smapi_not_found"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.accentGold.opacity(0.5))
-                    Spacer()
+                if appState.settings.isGamePathValid {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(appState.settings.isSMAPIInstalled ? Color.stardewGreen : Color.stardewRed)
+                            .frame(width: 7, height: 7)
+                            .accessibilityHidden(true)
+                        Text(appState.settings.isSMAPIInstalled ? L.s("sidebar_smapi_ready") : L.s("sidebar_smapi_not_found"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.accentGold.opacity(0.5))
+                        Spacer()
+                    }
+                } else {
+                    Button {
+                        appState.chooseGameFolder()
+                    } label: {
+                        Label(L.s("library_choose_game_folder"), systemImage: "folder")
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding(.horizontal, 16)

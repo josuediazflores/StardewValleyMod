@@ -226,7 +226,7 @@ private struct GamePathStepView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     Button(L.s("common_browse")) {
-                        browseGamePath()
+                        appState.chooseGameFolder()
                     }
                     .font(.stardew(size: 14))
                     .foregroundStyle(Color.textDark)
@@ -360,20 +360,6 @@ private struct GamePathStepView: View {
         .padding(32)
     }
 
-    private func browseGamePath() {
-        let panel = NSOpenPanel()
-        panel.treatsFilePackagesAsDirectories = true
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.title = L.s("onboarding_game_dir")
-        panel.message = L.s("onboarding_game_dir_hint")
-
-        if panel.runModal() == .OK, let url = panel.url {
-            appState.settings.gamePath = GamePathDetector.gameDirectory(at: url.path)?.path ?? url.path
-            appState.loadMods()
-        }
-    }
 }
 
 // MARK: - Step 2: Nexus API Key

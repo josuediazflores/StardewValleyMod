@@ -246,6 +246,14 @@ struct ModpackListView: View {
                         : appState.modpacks.filter {
                             $0.name.localizedCaseInsensitiveContains(modpackSearchText)
                         }
+                    if displayedModpacks.isEmpty {
+                        VStack(spacing: 8) {
+                            Text(L.s("profiles_no_results"))
+                                .foregroundStyle(Color.textMedium)
+                            Button(L.s("clear_search")) { modpackSearchText = "" }
+                        }
+                        .padding(.vertical, 24)
+                    }
                     ForEach(displayedModpacks) { modpack in
                         ExpandableModpackCardView(
                             modpack: modpack,
@@ -323,6 +331,7 @@ struct ModpackListView: View {
     // MARK: - Actions
 
     private func applyVanilla() {
+        guard appState.hasGameFolderForAction() else { return }
         var count = 0
         var failedCount = 0
         for mod in appState.mods where mod.isEnabled && !mod.isBuiltIn {

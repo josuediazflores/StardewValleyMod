@@ -286,6 +286,64 @@ final class ModManagementServiceTests: StardewTestCase {
     }
 
     @MainActor
+    func testFilteredSelectionDeletesOnlyTheVisibleCopy() throws {
+        let active = try installMod(baseDir: modsDir, folderName: "Example", uniqueID: "test.example", isEnabled: true)
+        let disabled = try installMod(baseDir: disabledDir, folderName: "Example", uniqueID: "test.example", isEnabled: false)
+        let state = AppState(settings: settings)
+        state.mods = [active, disabled]
+        state.filterMode = .disabled
+        state.selectedModFolder = disabled.installationFolder
+        XCTAssertTrue(state.selectedMod === disabled)
+
+        // Changing the filter must exclude previously selected, now-hidden rows.
+        let selected = state.editableMods(at: [disabled.installationFolder, active.installationFolder])
+        XCTAssertEqual(selected.map(\.installationFolder), [disabled.installationFolder])
+        state.softDeleteMods(selected)
+        let deletion = try XCTUnwrap(state.pendingDeletions.first)
+        defer { state.finalizeDeletion(id: deletion.id) }
+        XCTAssertEqual(deletion.mods.count, 1)
+        XCTAssertNil(state.selectedModFolder)
+        XCTAssertTrue(exists(active.folderURL))
+        XCTAssertFalse(exists(disabled.folderURL))
+    }
+
+    @MainActor
+    func testBatchActionsAndInspectorFollowOnlyTheSelectedFolder() throws {
+        let first = try installMod(baseDir: modsDir, folderName: "First", uniqueID: "test.duplicate", isEnabled: true)
+        let second = try installMod(baseDir: modsDir, folderName: "Second Copy", uniqueID: "test.duplicate", isEnabled: true)
+        let state = AppState(settings: settings)
+        state.mods = [first, second]
+        state.selectedModFolder = second.installationFolder
+        state.batchDisableMods([second.installationFolder])
+        XCTAssertTrue(first.isEnabled)
+        XCTAssertFalse(second.isEnabled)
+        XCTAssertTrue(exists(disabledDir.appending(path: "Second Copy")))
+        XCTAssertTrue(state.selectedMod === second)
+
+        state.loadMods()
+        let reloaded = try XCTUnwrap(state.selectedMod)
+        XCTAssertEqual(reloaded.folderName, "Second Copy")
+        state.batchEnableMods([reloaded.installationFolder])
+        XCTAssertTrue(reloaded.isEnabled)
+        XCTAssertTrue(exists(modsDir.appending(path: "Second Copy")))
+        XCTAssertTrue(state.selectedMod === reloaded)
+    }
+
+    @MainActor
+    func testBuiltInModsCannotBeSelectedForBatchActionsOrRemovedByServices() throws {
+        let builtIn = try installMod(baseDir: modsDir, folderName: "ConsoleCommands", uniqueID: "SMAPI.ConsoleCommands", isEnabled: true)
+        let state = AppState(settings: settings)
+        state.mods = [builtIn]
+        XCTAssertTrue(state.editableMods(at: [builtIn.installationFolder]).isEmpty)
+        state.softDeleteMods([builtIn])
+        XCTAssertTrue(state.pendingDeletions.isEmpty)
+        XCTAssertThrowsError(try ModManagementService.disableMod(builtIn, settings: settings))
+        XCTAssertThrowsError(try ModManagementService.deleteMod(builtIn, settings: settings))
+        XCTAssertThrowsError(try ModManagementService.trashMod(builtIn, settings: settings))
+        XCTAssertTrue(exists(builtIn.folderURL))
+    }
+
+    @MainActor
     func testDeletingCopiesAndUndoPreserveCollectionMembership() throws {
         let active = try installMod(baseDir: modsDir, folderName: "A", uniqueID: "mod.a", isEnabled: true, updateKeys: ["Nexus:123"])
         let duplicate = try installMod(baseDir: disabledDir, folderName: "A", uniqueID: "mod.a", isEnabled: false, updateKeys: ["Nexus:123"])

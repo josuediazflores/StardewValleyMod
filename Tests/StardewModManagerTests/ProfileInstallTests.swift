@@ -28,7 +28,9 @@ final class ProfileInstallTests: StardewTestCase {
         XCTAssertEqual(relaunched.activeModpackID, solo.id)
 
         let originalPath = settings.gamePath
-        settings.gamePath = tempDir.appending(path: "Second Library").path
+        let secondLibrary = tempDir.appending(path: "Second Library")
+        try createGameDirectory(at: secondLibrary)
+        try settings.selectGameFolder(secondLibrary)
         relaunched.loadMods()
         XCTAssertNil(relaunched.activeModpackID)
         settings.gamePath = originalPath

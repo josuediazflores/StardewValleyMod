@@ -50,7 +50,15 @@ enum ModManagementService {
         [settings.modsDirectoryURL, settings.disabledModsDirectoryURL]
     }
 
+    private static func requireEditable(_ mod: Mod) throws {
+        guard !mod.isBuiltIn else {
+            throw ModManagementError.invalidMod("\(mod.manifest.name) (\(L.s("row_built_in")))")
+        }
+    }
+
     static func enableMod(_ mod: Mod, settings: AppSettings) throws {
+        try requireEditable(mod)
+        try settings.requireGameFolder()
         let fm = FileManager.default
         try ensureDirectoryExists(settings.modsDirectoryURL, fm: fm)
         try moveMod(mod, toBase: settings.modsDirectoryURL, fromBase: settings.disabledModsDirectoryURL, fm: fm)
@@ -58,6 +66,8 @@ enum ModManagementService {
     }
 
     static func disableMod(_ mod: Mod, settings: AppSettings) throws {
+        try requireEditable(mod)
+        try settings.requireGameFolder()
         let fm = FileManager.default
         try ensureDirectoryExists(settings.disabledModsDirectoryURL, fm: fm)
         try moveMod(mod, toBase: settings.disabledModsDirectoryURL, fromBase: settings.modsDirectoryURL, fm: fm)
@@ -224,6 +234,8 @@ enum ModManagementService {
     }
 
     static func deleteMod(_ mod: Mod, settings: AppSettings) throws {
+        try requireEditable(mod)
+        try settings.requireGameFolder()
         try requireChild(mod.folderURL, of: libraryRoots(settings))
         do {
             try FileManager.default.removeItem(at: mod.folderURL)
@@ -239,6 +251,8 @@ enum ModManagementService {
     }
 
     static func trashMod(_ mod: Mod, settings: AppSettings) throws -> URL {
+        try requireEditable(mod)
+        try settings.requireGameFolder()
         try requireChild(mod.folderURL, of: libraryRoots(settings))
         let fm = FileManager.default
         try ensureDirectoryExists(trashStagingURL, fm: fm)
@@ -256,6 +270,7 @@ enum ModManagementService {
     /// (may differ from `destinationURL` if a different mod now occupies it).
     @discardableResult
     static func restoreFromTrash(stagingURL: URL, to destinationURL: URL, settings: AppSettings) throws -> URL {
+        try settings.requireGameFolder()
         try requireChild(stagingURL, of: [trashStagingURL])
         let roots = libraryRoots(settings)
         try requireChild(destinationURL, of: roots)
@@ -283,6 +298,7 @@ enum ModManagementService {
     }
 
     static func importMod(from sourceURL: URL, settings: AppSettings, existingMods: [Mod] = [], enableNewMods: Bool = true) throws -> ImportResult {
+        try settings.requireGameFolder()
         let fm = FileManager.default
         let destination = enableNewMods ? settings.modsDirectoryURL : settings.disabledModsDirectoryURL
         try ensureDirectoryExists(destination, fm: fm)

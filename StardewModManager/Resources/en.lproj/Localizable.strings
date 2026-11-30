@@ -64,7 +64,7 @@
 "installed_choose_folder" = "Choose Folder...";
 "installed_no_results" = "No mods match your search";
 "installed_delete_title" = "Delete %d Mod(s)";
-"installed_delete_confirm" = "Are you sure you want to delete these mods? This will remove them from disk and cannot be undone.";
+"installed_delete_confirm" = "Delete the selected mod folders? You can undo this while the notification is visible.";
 "installed_nexus_sheet_title" = "Install from Nexus URL";
 "installed_nexus_sheet_desc" = "Paste a Nexus Mods link to download and install";
 "installed_nexus_placeholder" = "https://www.nexusmods.com/stardewvalley/mods/...";
@@ -85,7 +85,7 @@
 /* Mod Row */
 "row_built_in" = "Built-in";
 "row_update_help" = "Update available — click to open download page";
-"row_missing_deps" = "Missing or disabled dependencies";
+"row_missing_deps" = "Unmet dependencies";
 "row_delete_help" = "Delete mod";
 
 /* Modpack */
@@ -366,3 +366,19 @@
 "modpack_builtin" = "Built-in";
 "onboarding_skip_setup" = "Skip setup";
 "onboarding_path_warning" = "You can finish setup later in Settings.";
+
+"installed_filter" = "Filter";
+"installed_show_details" = "Show mod details";
+"empty_enabled" = "No enabled mods";
+"empty_disabled" = "No disabled mods";
+"empty_code" = "No code mods";
+"empty_packs" = "No content packs";
+"empty_updates" = "No mod updates found";
+"profiles_no_results" = "No profiles match your search";
+"clear_search" = "Clear Search";
+
+"library_choose_game_folder" = "Choose Game Folder";
+"library_requires_game_folder" = "Choose the Stardew Valley game folder before changing the mod library.";
+"dependency_versions" = "Requires %@ · Installed %@";
+"dependency_unmet" = "%@ has unmet dependencies";
+"dependency_duplicate" = "Multiple copies enabled. Keep one enabled copy.";

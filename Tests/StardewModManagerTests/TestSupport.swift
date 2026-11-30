@@ -25,7 +25,7 @@ class StardewTestCase: XCTestCase {
         let fm = FileManager.default
         tempDir = fm.temporaryDirectory
             .appending(path: "SMMTests_\(UUID().uuidString)")
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try createGameDirectory(at: tempDir)
 
         defaultsSuite = "SMMTests.\(UUID().uuidString)"
         settings = AppSettings(defaults: UserDefaults(suiteName: defaultsSuite)!, useKeychain: false)
@@ -43,6 +43,13 @@ class StardewTestCase: XCTestCase {
     }
 
     // MARK: - Filesystem helpers
+
+    func createGameDirectory(at directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for name in ["Stardew Valley.dll", "Stardew Valley.deps.json"] {
+            try Data().write(to: directory.appending(path: name))
+        }
+    }
 
     func exists(_ url: URL) -> Bool {
         FileManager.default.fileExists(atPath: url.path(percentEncoded: false))

@@ -63,7 +63,7 @@
 "installed_choose_folder" = "フォルダを選択...";
 "installed_no_results" = "検索に一致するMODはありません";
 "installed_delete_title" = "%d個のMODを削除";
-"installed_delete_confirm" = "これらのMODを削除しますか？ディスクから削除され、元に戻せません。";
+"installed_delete_confirm" = "選択したMODフォルダを削除しますか？通知が表示されている間は元に戻せます。";
 "installed_nexus_sheet_title" = "Nexus URLからインストール";
 "installed_nexus_sheet_desc" = "Nexus Modsのリンクを貼り付けてダウンロード・インストール";
 "installed_nexus_placeholder" = "https://www.nexusmods.com/stardewvalley/mods/...";
@@ -84,7 +84,7 @@
 /* MOD行 */
 "row_built_in" = "組み込み";
 "row_update_help" = "アップデートあり — クリックでダウンロードページを開く";
-"row_missing_deps" = "依存MODが不足または無効です";
+"row_missing_deps" = "依存関係が満たされていません";
 "row_delete_help" = "MODを削除";
 
 /* MODパック */
@@ -357,3 +357,28 @@
 "modpack_builtin" = "組み込み";
 "onboarding_skip_setup" = "セットアップをスキップ";
 "onboarding_path_warning" = "セットアップは後で「設定」から完了できます。";
+
+"installed_filter" = "フィルター";
+"installed_show_details" = "MODの詳細を表示";
+"empty_enabled" = "有効なMODはありません";
+"empty_disabled" = "無効なMODはありません";
+"empty_code" = "コードMODはありません";
+"empty_packs" = "コンテンツパックはありません";
+"empty_updates" = "MODの更新は見つかりませんでした";
+"profiles_no_results" = "検索に一致するプロファイルはありません";
+"clear_search" = "検索をクリア";
+"modpack_search_profiles" = "プロファイルを検索…";
+"modpack_search_mods" = "MODを検索…";
+"modpack_select" = "選択";
+"modpack_select_all" = "すべて選択";
+"modpack_deselect_all" = "選択を解除";
+"modpack_enable_all" = "すべて有効にする";
+"modpack_disable_all" = "すべて無効にする";
+"modpack_remove_selected" = "選択項目を削除";
+"modpack_selected_count" = "%d 件選択中";
+
+"library_choose_game_folder" = "ゲームフォルダを選択";
+"library_requires_game_folder" = "MODライブラリを変更する前に、Stardew Valleyのゲームフォルダを選択してください。";
+"dependency_versions" = "必要なバージョン %@ · インストール済み %@";
+"dependency_unmet" = "%@ の依存関係が満たされていません";
+"dependency_duplicate" = "複数のコピーが有効です。1 つだけ有効にしてください。";

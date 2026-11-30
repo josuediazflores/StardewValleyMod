@@ -63,7 +63,7 @@
 "installed_choose_folder" = "Выбрать папку...";
 "installed_no_results" = "Ничего не найдено";
 "installed_delete_title" = "Удалить модов: %d";
-"installed_delete_confirm" = "Вы уверены, что хотите удалить эти моды? Они будут удалены с диска без возможности восстановления.";
+"installed_delete_confirm" = "Удалить выбранные папки модов? Удаление можно отменить, пока на экране видно уведомление.";
 "installed_nexus_sheet_title" = "Установить по URL Nexus";
 "installed_nexus_sheet_desc" = "Вставьте ссылку Nexus Mods для загрузки и установки";
 "installed_nexus_placeholder" = "https://www.nexusmods.com/stardewvalley/mods/...";
@@ -84,7 +84,7 @@
 /* Строка мода */
 "row_built_in" = "Встроенный";
 "row_update_help" = "Доступно обновление — нажмите, чтобы открыть страницу загрузки";
-"row_missing_deps" = "Отсутствующие или отключённые зависимости";
+"row_missing_deps" = "Невыполненные зависимости";
 "row_delete_help" = "Удалить мод";
 
 /* Модпак */
@@ -357,3 +357,28 @@
 "modpack_builtin" = "Встроенный";
 "onboarding_skip_setup" = "Пропустить настройку";
 "onboarding_path_warning" = "Вы можете завершить настройку позже в разделе «Настройки».";
+
+"installed_filter" = "Фильтр";
+"installed_show_details" = "Показать сведения о моде";
+"empty_enabled" = "Нет включённых модов";
+"empty_disabled" = "Нет отключённых модов";
+"empty_code" = "Нет модов с кодом";
+"empty_packs" = "Нет наборов контента";
+"empty_updates" = "Обновления модов не найдены";
+"profiles_no_results" = "Нет профилей по вашему запросу";
+"clear_search" = "Очистить поиск";
+"modpack_search_profiles" = "Найти профиль…";
+"modpack_search_mods" = "Найти мод…";
+"modpack_select" = "Выбрать";
+"modpack_select_all" = "Выбрать все";
+"modpack_deselect_all" = "Снять выделение";
+"modpack_enable_all" = "Включить все";
+"modpack_disable_all" = "Отключить все";
+"modpack_remove_selected" = "Удалить выбранные";
+"modpack_selected_count" = "Выбрано: %d";
+
+"library_choose_game_folder" = "Выбрать папку игры";
+"library_requires_game_folder" = "Перед изменением библиотеки модов выберите папку игры Stardew Valley.";
+"dependency_versions" = "Требуется %@ · Установлена версия %@";
+"dependency_unmet" = "Не все зависимости для %@ удовлетворены";
+"dependency_duplicate" = "Включено несколько копий. Оставьте включённой только одну.";

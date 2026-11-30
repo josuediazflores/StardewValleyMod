@@ -72,8 +72,17 @@ extension AppState {
         do {
             try ModpackService.saveModpacks(modpacks, settings: settings)
         } catch {
+            loadModpacks()
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func appendModpack(_ modpack: Modpack, in library: AppSettings) throws {
+        let isCurrent = library.gamePath == settings.gamePath
+        var profiles = isCurrent ? modpacks : ModpackService.loadModpacks(settings: library)
+        profiles.append(modpack)
+        try ModpackService.saveModpacks(profiles, settings: library)
+        if isCurrent { modpacks = profiles }
     }
 
     // MARK: - Modpack CRUD
@@ -89,10 +98,9 @@ extension AppState {
             description: "Auto-created from your existing mods",
             from: userMods
         )
-        modpacks.append(modpack)
-        activeModpackID = modpack.id
         do {
-            try ModpackService.saveModpacks(modpacks, settings: settings)
+            try appendModpack(modpack, in: settings)
+            activeModpackID = modpack.id
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -100,9 +108,8 @@ extension AppState {
 
     func createModpackFromCurrentState(name: String, description: String) {
         let modpack = ModpackService.createModpack(name: name, description: description, from: mods)
-        modpacks.append(modpack)
         do {
-            try ModpackService.saveModpacks(modpacks, settings: settings)
+            try appendModpack(modpack, in: settings)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -117,7 +124,7 @@ extension AppState {
     /// need to react to the outcome (e.g. the detail sheet's result alert) await this.
     @discardableResult
     func applyModpackAsync(_ modpack: Modpack) async -> Bool {
-        guard !isModpackLoading else { return false }
+        guard !isModpackLoading, hasGameFolderForAction() else { return false }
         isModpackLoading = true
         modpackError = nil
         let previousImport = lastImportTask
@@ -143,6 +150,8 @@ extension AppState {
                 } else if !result.missing.isEmpty {
                     let names = result.missing.map(\.name).joined(separator: ", ")
                     showToast("Profile loaded (\(enabledCount) mods enabled). Missing: \(names)", type: .warning)
+                } else if let warning = mods.lazy.filter(\.isEnabled).compactMap({ DependencyResolver.warning(for: $0) }).first {
+                    showToast(warning.message, type: .warning)
                 } else {
                     showToast("Profile \"\(modpack.name)\" loaded — \(enabledCount) mods enabled", type: .success)
                 }
@@ -178,11 +187,7 @@ extension AppState {
         guard let index = modpacks.firstIndex(where: { $0.id == modpack.id }) else { return }
         modpacks[index].name = newName
         modpacks[index].updatedAt = Date()
-        do {
-            try ModpackService.saveModpacks(modpacks, settings: settings)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        persistModpacks()
     }
 
     // MARK: - Export & Share
@@ -234,8 +239,7 @@ extension AppState {
             // is surfaced instead of being swallowed into a generic message.
             let shareable = try ShareableModpack.fromJSON(data)
             let modpack = shareable.toModpack()
-            modpacks.append(modpack)
-            try ModpackService.saveModpacks(modpacks, settings: settings)
+            try appendModpack(modpack, in: settings)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -248,14 +252,14 @@ extension AppState {
             let data = try Data(contentsOf: url)
             let shareable = try ShareableModpack.fromJSON(data)
             let modpack = shareable.toModpack()
-            modpacks.append(modpack)
-            try ModpackService.saveModpacks(modpacks, settings: settings)
+            try appendModpack(modpack, in: settings)
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     func importModpackFromFile(url: URL) {
+        let library = settings.forFileOperations()
         Task {
             let securityScoped = url.startAccessingSecurityScopedResource()
             defer { if securityScoped { url.stopAccessingSecurityScopedResource() } }
@@ -264,53 +268,38 @@ extension AppState {
                 if url.pathExtension.lowercased() == "smm" {
                     let data = try Data(contentsOf: url)
                     let shareable = try ShareableModpack.fromJSON(data)
-                    modpacks.append(shareable.toModpack())
+                    try appendModpack(shareable.toModpack(), in: library)
                 } else if url.pathExtension.lowercased() == "json" {
                     let modpack = try ModpackService.importFromJSON(at: url)
-                    modpacks.append(modpack)
+                    try appendModpack(modpack, in: library)
                 } else {
-                    // Extraction + recursive mod copies run off the main thread.
-                    let currentSettings = settings
-                    let existing = mods
-                    let (modpack, imported) = try await Task.detached(priority: .userInitiated) {
-                        try ModpackService.importFromZIP(at: url, settings: currentSettings, existingMods: existing)
-                    }.value
-                    modpacks.append(modpack)
-                    for newMod in imported {
-                        mods.removeAll { $0.id == newMod.id }
-                        mods.append(newMod)
-                    }
-                    mods.sort { $0.manifest.name.localizedCaseInsensitiveCompare($1.manifest.name) == .orderedAscending }
-                    DependencyResolver.resolveAll(mods: mods)
+                    try await importModpackArchive(url, in: library)
                 }
-                try ModpackService.saveModpacks(modpacks, settings: settings)
             } catch {
                 errorMessage = error.localizedDescription
             }
         }
     }
 
+    private func importModpackArchive(_ url: URL, in library: AppSettings) async throws {
+        let (modpack, _) = try await Task.detached(priority: .userInitiated) {
+            let existing = ModDiscoveryService.discoverMods(settings: library)
+            return try ModpackService.importFromZIP(at: url, settings: library, existingMods: existing)
+        }.value
+        defer { if library.gamePath == settings.gamePath { loadMods() } }
+        try appendModpack(modpack, in: library)
+    }
+
     func importModpackFromURL(urlString: String) async {
+        let library = settings.forFileOperations()
         isModpackLoading = true
         modpackError = nil
         do {
+            try library.requireGameFolder()
             let tempDir = FileManager.default.temporaryDirectory
             let localURL = try await externalDownloader.downloadFile(from: urlString, to: tempDir)
-            let currentSettings = settings
-            let existing = mods
-            let (modpack, imported) = try await Task.detached(priority: .userInitiated) {
-                try ModpackService.importFromZIP(at: localURL, settings: currentSettings, existingMods: existing)
-            }.value
-            try? FileManager.default.removeItem(at: localURL)
-
-            modpacks.append(modpack)
-            for newMod in imported {
-                mods.removeAll { $0.id == newMod.id }
-                mods.append(newMod)
-            }
-            mods.sort { $0.manifest.name.localizedCaseInsensitiveCompare($1.manifest.name) == .orderedAscending }
-            DependencyResolver.resolveAll(mods: mods)
-            try ModpackService.saveModpacks(modpacks, settings: settings)
+            defer { try? FileManager.default.removeItem(at: localURL) }
+            try await importModpackArchive(localURL, in: library)
         } catch {
             modpackError = error.localizedDescription
         }
@@ -318,9 +307,11 @@ extension AppState {
     }
 
     func importNexusCollection(slug: String) async {
+        let library = settings.forFileOperations()
         isModpackLoading = true
         modpackError = nil
         do {
+            try library.requireGameFolder()
             let info = try await nexusAPI.collectionDetails(slug: slug)
             let collectionMods = try await nexusAPI.collectionMods(slug: slug)
 
@@ -349,8 +340,7 @@ extension AppState {
                 createdAt: Date(),
                 updatedAt: Date()
             )
-            modpacks.append(modpack)
-            try ModpackService.saveModpacks(modpacks, settings: settings)
+            try appendModpack(modpack, in: library)
         } catch {
             modpackError = error.localizedDescription
         }
