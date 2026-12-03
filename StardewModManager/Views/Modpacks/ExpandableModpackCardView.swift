@@ -20,189 +20,145 @@ struct ExpandableModpackCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Card header
             cardHeader
-
-            // Expanded content
             if isExpanded {
-                Divider().overlay(Color.stardewDivider)
-
+                entryControls
                 if isBatchMode {
                     batchActionBar
                 }
-
                 savedModpackEntryList
             }
+            Divider().overlay(Color.stardewDivider)
         }
-        .background(Color.parchment)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.frameBorder, lineWidth: 3)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .stroke(Color.frameBorderDark, lineWidth: 1)
-                .padding(2)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard !isExpanded else { return }
-            withAnimation(.easeInOut(duration: 0.25)) {
-                appState.expandedModpackID = modpack.id
-            }
+        .onChange(of: isExpanded) { _, expanded in
+            if !expanded { searchText = "" }
         }
     }
 
-    // MARK: - Card Header
-
     private var cardHeader: some View {
-        HStack(spacing: 10) {
-            // Expand/collapse chevron
+        let entries = appState.resolvedProfile(modpack).entries
+        let enabledCount = entries.filter(\.isEnabled).count
+        let count = L.s("modpack_mods_count", entries.count)
+        return HStack(spacing: 10) {
             Button {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    if isExpanded {
-                        appState.expandedModpackID = nil
-                    } else {
-                        appState.expandedModpackID = modpack.id
-                    }
-                }
+                appState.expandedModpackID = isExpanded ? nil : modpack.id
             } label: {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.textMuted)
-                    .frame(width: 16)
+                HStack(spacing: 12) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isExpanded ? Color.actionInk : Color.textMedium)
+                        .frame(width: 18)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(modpack.name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.textDark)
+                            .lineLimit(2)
+                        HStack(spacing: 6) {
+                            if isActive {
+                                Label(L.s("modpack_active"), systemImage: "checkmark.circle.fill")
+                                    .foregroundStyle(Color.actionInk)
+                            }
+                            Text(sourceLabel)
+                            Text("·").accessibilityHidden(true)
+                            if enabledCount == entries.count {
+                                Text(count)
+                            } else {
+                                Text("\(enabledCount)/\(entries.count)")
+                                    .accessibilityLabel("\(count), \(L.s("filter_enabled")) \(enabledCount)")
+                            }
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.textMedium)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .onChange(of: isExpanded) { _, expanded in
-                if !expanded { searchText = "" }
-            }
 
-            // Name
-            Text(modpack.name)
-                .font(.stardew(size: 18))
-                .foregroundStyle(Color.textDark)
-                .lineLimit(1)
+            Button(L.s("modpack_load_profile"), action: onApply)
+                .buttonStyle(.bordered)
+                .foregroundStyle(Color.actionInk)
+                .disabled(appState.isImporting || appState.isModpackLoading)
 
-            // Badge
-            if isActive {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(Color.stardewGreen)
-                        .frame(width: 6, height: 6)
-                    Text(L.s("modpack_active"))
-                        .font(.stardew(size: 12))
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Color.stardewGreen.opacity(0.15))
-                .foregroundStyle(Color.stardewGreen)
-                .clipShape(Capsule())
-            }
-
-            sourceBadge
-
-            let entries = appState.resolvedProfile(modpack).entries
-            let enabledCount = entries.filter(\.isEnabled).count
-            Text(enabledCount == entries.count
-                 ? L.s("modpack_mods_count", entries.count)
-                 : "\(enabledCount)/\(entries.count) mods")
-                .font(.stardew(size: 14))
-                .foregroundStyle(Color.textMuted)
-
-            if isExpanded {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.textMuted)
-                    TextField(L.s("modpack_search_mods"), text: $searchText)
-                        .font(.stardew(size: 14))
-                        .textFieldStyle(.plain)
-                    if !searchText.isEmpty {
-                        Button {
-                            searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.textMuted)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .frame(maxWidth: 200)
-                .background(
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(Color.parchment)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(Color.frameBorder, lineWidth: 1)
-                        )
-                )
-            }
-
-            Spacer()
-
-            // Action buttons
-            HStack(spacing: 6) {
-                Button {
-                    onApply()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 10))
-                        Text(L.s("modpack_load_profile"))
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.stardewGreen)
-                    .foregroundStyle(.white)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button {
+            Menu {
+                Button(L.s("modpack_select")) {
+                    appState.expandedModpackID = modpack.id
                     isBatchMode = true
                     selectedEntryIDs.removeAll()
-                } label: {
-                    Label(L.s("modpack_select"), systemImage: "checkmark.circle")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.textMuted)
                 }
-                .buttonStyle(.plain)
-
-                Menu {
-                    Section(L.s("modpack_share")) {
-                        Button(L.s("modpack_share_smm")) { onShareSMM() }
-                        Button(L.s("modpack_copy_clipboard")) { onCopyClipboard() }
-                    }
-                    Section(L.s("common_export")) {
-                        Button(L.s("modpack_export_json")) { onExportJSON() }
-                        Button(L.s("modpack_export_zip")) { onExportZIP() }
-                    }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 11))
-                        .padding(4)
-                        .foregroundStyle(Color.textLight)
+                Section(L.s("modpack_share")) {
+                    Button(L.s("modpack_share_smm"), action: onShareSMM)
+                    Button(L.s("modpack_copy_clipboard"), action: onCopyClipboard)
                 }
+                Section(L.s("common_export")) {
+                    Button(L.s("modpack_export_json"), action: onExportJSON)
+                    Button(L.s("modpack_export_zip"), action: onExportZIP)
+                }
+                Divider()
+                Button(L.s("modpack_detail_delete"), role: .destructive, action: onDelete)
+            } label: {
+                Label(modpack.name, systemImage: "ellipsis.circle")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 17))
+                    .foregroundStyle(Color.textMedium)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(isExpanded ? Color.parchmentAlt : Color.parchment)
+    }
 
-                Button {
-                    onDelete()
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11))
-                        .padding(4)
-                        .foregroundStyle(Color.stardewRed)
+    private var entryControls: some View {
+        @Bindable var state = appState
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                StardewSegmentedPicker(selection: $state.filterMode, label: { $0.shortLabel })
+                    .fixedSize()
+                Spacer(minLength: 0)
+                entrySearch.frame(width: 168)
+            }
+            HStack(spacing: 12) {
+                Picker(L.s("menu_show_all"), selection: $state.filterMode) {
+                    ForEach(ModFilter.allCases) { filter in
+                        Text(filter.displayName).tag(filter)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                Spacer(minLength: 0)
+                entrySearch.frame(minWidth: 90, maxWidth: 200)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var entrySearch: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").accessibilityHidden(true)
+            TextField(L.s("modpack_search_mods"), text: $searchText)
+                .textFieldStyle(.plain)
+                .foregroundStyle(Color.textDark)
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Label(L.s("clear_search"), systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(isExpanded ? Color.parchmentHeader : Color.parchmentAlt)
+        .font(.system(size: 12))
+        .foregroundStyle(Color.textMedium)
+        .padding(.horizontal, 8)
+        .frame(height: 27)
+        .background(Color.parchmentAlt, in: RoundedRectangle(cornerRadius: 5))
+        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.cardBorder, lineWidth: 1) }
     }
 
     // MARK: - Saved Modpack Entry List
@@ -242,7 +198,7 @@ struct ExpandableModpackCardView: View {
                             if isBatchMode {
                                 Image(systemName: selectedEntryIDs.contains(entry.uniqueID) ? "checkmark.circle.fill" : "circle")
                                     .font(.system(size: 14))
-                                    .foregroundStyle(selectedEntryIDs.contains(entry.uniqueID) ? Color.accentGold : Color.textMuted)
+                                    .foregroundStyle(selectedEntryIDs.contains(entry.uniqueID) ? Color.actionInk : Color.textMuted)
                             }
 
                             StardewIcon(type: .gear, size: 14)
@@ -308,7 +264,7 @@ struct ExpandableModpackCardView: View {
                         }
 
                         if index < entries.count - 1 {
-                            Color.stardewDivider.opacity(0.2).frame(height: 1)
+                            Divider().overlay(Color.stardewDivider)
                                 .padding(.leading, 36)
                         }
                     }
@@ -325,75 +281,57 @@ struct ExpandableModpackCardView: View {
         let allIDs = Set(appState.filteredEntriesForModpack(modpack).filter {
             searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText)
         }.map(\.uniqueID))
-        return HStack(spacing: 10) {
-            Text(L.s("modpack_selected_count", selectedEntryIDs.count))
-                .font(.stardew(size: 13))
-                .foregroundStyle(Color.textDark)
-
-            Spacer()
-
-            Button {
-                if selectedEntryIDs == allIDs {
-                    selectedEntryIDs.removeAll()
-                } else {
-                    selectedEntryIDs = allIDs
+        let count = L.s("modpack_selected_count", selectedEntryIDs.count)
+        return HStack(spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Text(count)
+                        .foregroundStyle(Color.textDark)
+                    batchCommands(allIDs: allIDs)
                 }
-            } label: {
-                Text(selectedEntryIDs == allIDs ? L.s("modpack_deselect_all") : L.s("modpack_select_all"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.accentGold)
+                .fixedSize()
+                Menu(count) {
+                    batchCommands(allIDs: allIDs)
+                }
+                .fixedSize()
             }
-            .buttonStyle(.plain)
-
-            Button {
-                appState.batchToggleModpackEntries(modpackID: modpack.id, entryIDs: selectedEntryIDs, enabled: true)
-                isBatchMode = false
-                selectedEntryIDs.removeAll()
-            } label: {
-                Text(L.s("modpack_enable_all"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.stardewGreen)
-            }
-            .buttonStyle(.plain)
-            .disabled(selectedEntryIDs.isEmpty)
-
-            Button {
-                appState.batchToggleModpackEntries(modpackID: modpack.id, entryIDs: selectedEntryIDs, enabled: false)
-                isBatchMode = false
-                selectedEntryIDs.removeAll()
-            } label: {
-                Text(L.s("modpack_disable_all"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.textMuted)
-            }
-            .buttonStyle(.plain)
-            .disabled(selectedEntryIDs.isEmpty)
-
-            Button {
-                appState.batchRemoveModpackEntries(modpackID: modpack.id, entryIDs: selectedEntryIDs)
-                isBatchMode = false
-                selectedEntryIDs.removeAll()
-            } label: {
-                Text(L.s("modpack_remove_selected"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.stardewRed)
-            }
-            .buttonStyle(.plain)
-            .disabled(selectedEntryIDs.isEmpty)
-
-            Button {
-                isBatchMode = false
-                selectedEntryIDs.removeAll()
-            } label: {
-                Text(L.s("common_cancel"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.textDark)
-            }
-            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+            Button(L.s("common_cancel"), action: finishBatch)
         }
-        .padding(.horizontal, 14)
+        .buttonStyle(.borderless)
+        .tint(Color.actionInk)
+        .font(.system(size: 12, weight: .medium))
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Color.parchmentAlt)
+    }
+
+    @ViewBuilder
+    private func batchCommands(allIDs: Set<String>) -> some View {
+        Button(selectedEntryIDs == allIDs ? L.s("modpack_deselect_all") : L.s("modpack_select_all")) {
+            selectedEntryIDs = selectedEntryIDs == allIDs ? [] : allIDs
+        }
+        .disabled(allIDs.isEmpty)
+        Button(L.s("modpack_enable_all")) {
+            appState.batchToggleModpackEntries(modpackID: modpack.id, entryIDs: selectedEntryIDs, enabled: true)
+            finishBatch()
+        }
+        .disabled(selectedEntryIDs.isEmpty)
+        Button(L.s("modpack_disable_all")) {
+            appState.batchToggleModpackEntries(modpackID: modpack.id, entryIDs: selectedEntryIDs, enabled: false)
+            finishBatch()
+        }
+        .disabled(selectedEntryIDs.isEmpty)
+        Button(L.s("modpack_remove_selected"), role: .destructive) {
+            appState.batchRemoveModpackEntries(modpackID: modpack.id, entryIDs: selectedEntryIDs)
+            finishBatch()
+        }
+        .disabled(selectedEntryIDs.isEmpty)
+    }
+
+    private func finishBatch() {
+        isBatchMode = false
+        selectedEntryIDs.removeAll()
     }
 
     // MARK: - Helpers
@@ -406,32 +344,16 @@ struct ExpandableModpackCardView: View {
         }
     }
 
-    @ViewBuilder
-    private var sourceBadge: some View {
-        let (label, color) = sourceInfo
-        Text(label)
-            .font(.stardew(size: 12))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.15))
-            .foregroundStyle(color)
-            .clipShape(Capsule())
-    }
-
-    private var sourceInfo: (String, Color) {
+    private var sourceLabel: String {
         switch modpack.source {
-        case .manual:
-            return (L.s("modpack_manual"), Color.stardewPurple)
-        case .nexusCollection:
-            return (L.s("modpack_nexus_collection"), Color.stardewOrange)
-        case .imported:
-            return (L.s("modpack_imported"), Color.stardewBlue)
-        case .externalURL:
-            return (L.s("modpack_external"), Color.textMuted)
-        case .currentProfile:
-            return (L.s("modpack_live"), Color.stardewGreen)
+        case .manual: L.s("modpack_manual")
+        case .nexusCollection: L.s("modpack_nexus_collection")
+        case .imported: L.s("modpack_imported")
+        case .externalURL: L.s("modpack_external")
+        case .currentProfile: L.s("modpack_live")
         }
     }
+
 }
 
 // MARK: - Shared Cell Views

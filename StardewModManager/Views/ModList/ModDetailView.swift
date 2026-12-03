@@ -2,138 +2,103 @@ import SwiftUI
 
 struct ModDetailView: View {
     let mod: Mod
+    var closeShortcut: KeyboardShortcut? = nil
+    let close: () -> Void
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // Header
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(mod.manifest.name)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Color.textDark)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(mod.manifest.name)
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(Color.textDark)
+                    .lineLimit(2)
+                    .help(mod.manifest.name)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button(action: close) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Color.textMuted)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(closeShortcut)
+                .accessibilityLabel(L.s("nearby_close"))
+                .help(L.s("nearby_close"))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 7)
 
-                    HStack(spacing: 12) {
-                        Label(mod.manifest.author, systemImage: "person")
-                        Label("v\(mod.manifest.version)", systemImage: "tag")
-                    }
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.textLight)
+            details
+        }
+        .background(Color.parchment)
+    }
+
+    private var details: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { authorAndVersion }
+                    VStack(alignment: .leading, spacing: 3) { authorAndVersion }
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(Color.textMedium)
+
+                Rectangle().fill(Color.stardewDivider).frame(height: 1)
+
+                HStack(spacing: 6) {
+                    Label(mod.isEnabled ? L.s("detail_enabled") : L.s("detail_disabled"),
+                          systemImage: mod.isEnabled ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(mod.isEnabled ? Color.actionInk : Color.textMedium)
+                    Spacer(minLength: 0)
+                    ModTypeLabel(type: mod.modType)
                 }
 
-                // Update available banner
                 if let update = appState.modUpdates[mod.id] {
                     Button {
-                        if let nexusId = mod.nexusModID {
-                            appState.openWebDownloadSheet(modId: nexusId, modName: mod.manifest.name)
-                        } else if let urlString = update.updateURL, let url = URL(string: urlString) {
+                        if let nexusID = mod.nexusModID {
+                            appState.openWebDownloadSheet(modId: nexusID, modName: mod.manifest.name)
+                        } else if let value = update.updateURL, let url = URL(string: value) {
                             NSWorkspace.shared.open(url)
                         }
                     } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.up.circle.fill")
-                                .font(.system(size: 14))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("v\(update.newVersion) available")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text("Click to update")
-                                    .font(.system(size: 10))
-                                    .opacity(0.8)
-                            }
-                            Spacer()
-                            Image(systemName: "arrow.down.circle")
-                                .font(.system(size: 16))
-                        }
-                        .foregroundStyle(Color.stardewBlueText)
-                        .padding(10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.stardewOrange.opacity(0.1))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(Color.stardewOrange.opacity(0.3), lineWidth: 1)
-                                )
-                        )
+                        Label(L.s("settings_update_to", update.newVersion), systemImage: "arrow.down.circle")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.link)
+                    .tint(Color.actionInk)
                 }
 
-                Color.stardewDivider.opacity(0.4).frame(height: 1)
-
-                // Status
-                HStack {
-                    Label(
-                        mod.isEnabled ? L.s("detail_enabled") : L.s("detail_disabled"),
-                        systemImage: mod.isEnabled ? "checkmark.circle.fill" : "xmark.circle"
-                    )
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(mod.isEnabled ? Color.stardewGreen : Color.stardewRed)
-
-                    Spacer()
-
-                    let typeColor: Color = mod.modType == .codeMod ? .stardewPurple : .stardewOrange
-                    Text(mod.modType.displayName)
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(typeColor.opacity(0.1))
-                        .foregroundStyle(typeColor)
-                        .clipShape(Capsule())
-                }
-
-                // Description
-                if let desc = mod.manifest.description, !desc.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L.s("detail_description"))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.textMuted)
-                            .tracking(0.5)
-                        Text(desc)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.textLight)
+                if let description = mod.manifest.description, !description.isEmpty {
+                    section("detail_description") {
+                        Text(description)
+                            .lineSpacing(1)
+                            .textSelection(.enabled)
                     }
                 }
 
-                // Content Pack info
-                if let cpf = mod.manifest.contentPackFor {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L.s("detail_content_pack_for"))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.textMuted)
-                            .tracking(0.5)
-                        Label(cpf.uniqueID, systemImage: "link")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.textLight)
+                if let parent = mod.manifest.contentPackFor {
+                    section("detail_content_pack_for") {
+                        Label(parent.uniqueID, systemImage: "link")
                     }
                 }
 
-                // Dependencies
                 if !mod.resolvedDependencies.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L.s("detail_dependencies"))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.textMuted)
-                            .tracking(0.5)
-
-                        ForEach(Array(mod.resolvedDependencies.enumerated()), id: \.offset) { _, dep in
-                            HStack(spacing: 8) {
-                                Image(systemName: depIcon(dep.status))
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(depColor(dep.status))
-
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(dep.modName ?? dep.entry.uniqueID)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(Color.textDark)
-                                    if let issue = dep.status.issueDescription {
-                                        Text(issue)
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(Color.textLight)
+                    section("detail_dependencies") {
+                        ForEach(Array(mod.resolvedDependencies.enumerated()), id: \.offset) { _, dependency in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Image(systemName: depIcon(dependency.status))
+                                    .foregroundStyle(depColor(dependency.status))
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(dependency.modName ?? dependency.entry.uniqueID)
+                                    if let issue = dependency.status.issueDescription {
+                                        Text(issue).foregroundStyle(Color.textMedium)
                                     }
-                                    if !dep.entry.isRequired {
-                                        Text(L.s("detail_optional"))
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(Color.textMuted)
+                                    if !dependency.entry.isRequired {
+                                        Text(L.s("detail_optional")).foregroundStyle(Color.textMedium)
                                     }
                                 }
                             }
@@ -141,51 +106,54 @@ struct ModDetailView: View {
                     }
                 }
 
-                // Unique ID
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L.s("detail_unique_id"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.textMuted)
-                        .tracking(0.5)
+                section("detail_unique_id") {
                     Text(mod.manifest.uniqueID)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color.textLight)
+                        .font(.system(size: 12, design: .monospaced))
                         .textSelection(.enabled)
                 }
 
-                // Folder
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L.s("detail_folder"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.textMuted)
-                        .tracking(0.5)
+                section("detail_folder") {
                     Text(mod.folderName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.textLight)
-
                     Button(L.s("detail_show_in_finder")) {
                         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: mod.folderURL.path(percentEncoded: false))
                     }
                     .buttonStyle(.link)
-                    .font(.system(size: 11))
+                    .tint(Color.actionInk)
                 }
 
-                // Nexus link
-                if let nexusId = mod.nexusModID {
+                if let nexusID = mod.nexusModID {
                     Button {
-                        appState.openNexusModPage(modId: nexusId)
+                        appState.openNexusModPage(modId: nexusID)
                     } label: {
-                        Label(L.s("detail_view_on_nexus"), systemImage: "globe")
-                            .font(.system(size: 12))
+                        Label(L.s("detail_view_on_nexus"), systemImage: "arrow.up.right.square")
                     }
                     .buttonStyle(.link)
+                    .tint(Color.actionInk)
                 }
-
-                Spacer()
             }
-            .padding(16)
+            .font(.system(size: 13))
+            .foregroundStyle(Color.textDark)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
         }
-        .background(Color.parchment)
+    }
+
+    @ViewBuilder
+    private var authorAndVersion: some View {
+        Label(mod.manifest.author, systemImage: "person")
+        Label("v\(mod.manifest.version)", systemImage: "tag")
+            .monospacedDigit()
+    }
+
+    private func section(_ key: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L.s(key))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.textMedium)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
     }
 
     private func depIcon(_ status: DependencyStatus) -> String {
@@ -199,9 +167,38 @@ struct ModDetailView: View {
 
     private func depColor(_ status: DependencyStatus) -> Color {
         switch status {
-        case .satisfied: return .stardewGreen
+        case .satisfied: return .actionInk
         case .missing, .versionMismatch, .duplicate: return .stardewRed
-        case .disabled: return .stardewOrange
+        case .disabled: return .textMuted
         }
+    }
+}
+
+struct ModTypeLabel: View {
+    let type: ModType
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let night = appState.settings.theme == .night
+        let ink: Color
+        let fill: Color
+        switch type {
+        case .codeMod:
+            ink = night ? Color(hex: 0xDCCAF4) : Color.stardewPurpleDark
+            fill = Color.stardewPurple.opacity(0.13)
+        case .contentPack:
+            ink = night ? Color(hex: 0xF3CD99) : Color(hex: 0x8A480C)
+            fill = Color.stardewOrange.opacity(0.15)
+        case .unknown:
+            ink = Color.textMedium
+            fill = Color.parchmentAlt
+        }
+
+        return Text(type.displayName)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(fill, in: RoundedRectangle(cornerRadius: 4))
     }
 }

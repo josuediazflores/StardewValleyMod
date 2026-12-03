@@ -24,6 +24,7 @@
 "menu_show_disabled" = "無効なMODのみ表示";
 
 /* サイドバー */
+"workspace_installed_count" = "インストール済み %d 件";
 "sidebar_modpacks" = "MODパック";
 "sidebar_mods" = "MOD";
 "sidebar_browse" = "ブラウズ";

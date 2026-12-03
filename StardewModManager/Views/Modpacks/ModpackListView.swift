@@ -12,222 +12,23 @@ struct ModpackListView: View {
     @State private var modpackSearchText = ""
 
     var body: some View {
-        @Bindable var state = appState
-
         ScrollView {
-            LazyVStack(spacing: 10) {
-                // Play button + filter/search (when profile expanded)
-                HStack(spacing: 12) {
-                    Button {
-                        appState.launchGame()
-                    } label: {
-                        HStack(spacing: 8) {
-                            JunimoIcon(name: appState.selectedJunimoName, size: 24)
-                                .frame(width: 24, height: 24)
-                                .accessibilityHidden(true)
-                            Text(L.s("modpack_list_play"))
-                                .font(.stardew(size: 24))
-                                .foregroundStyle(Color.textDark)
-                                .frame(height: 24)
-                        }
-                        .padding(.leading, 12)
-                        .padding(.trailing, 16)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.accentGold)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(Color.frameBorder, lineWidth: 2)
-                                )
-                        )
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        profileActions
+                        Spacer(minLength: 12)
+                        profileSearch.frame(width: 176)
                     }
-                    .buttonStyle(PlayButtonStyle())
-                    .disabled(!appState.settings.isSMAPIInstalled)
-                    .help(L.s("modpack_list_play_help"))
-
-                    if appState.expandedModpackID != nil {
-                        StardewSegmentedPicker(
-                            selection: $state.filterMode,
-                            label: { $0.shortLabel }
-                        )
-                        .fixedSize()
+                    VStack(alignment: .leading, spacing: 12) {
+                        profileActions
+                        profileSearch
                     }
-
-                    Spacer()
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.textMuted)
-                        TextField(L.s("modpack_search_profiles"), text: $modpackSearchText)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.textDark)
-                            .frame(width: 130)
-                        if !modpackSearchText.isEmpty {
-                            Button {
-                                modpackSearchText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Color.textMuted)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.parchmentAlt)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color.frameBorder.opacity(0.5), lineWidth: 1)
-                            )
-                    )
                 }
-                .padding(.bottom, 4)
-
-                // Profiles header
-                HStack(spacing: 8) {
-                    Text(L.s("modpack_list_profiles"))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.textMuted.opacity(0.7))
-                        .tracking(0.8)
-
-                    VStack { Divider().overlay(Color.stardewDivider.opacity(0.5)) }
-
-                    Button {
-                        showCreateSheet = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 10))
-                            Text(L.s("modpack_list_new"))
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.stardewGreen)
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Menu {
-                        Button(L.s("modpack_list_from_file")) { importFromFile() }
-                        Button(L.s("modpack_list_from_clipboard")) { appState.importModpackFromClipboard() }
-                        Divider()
-                        Button(L.s("modpack_list_from_url")) { showImportSheet = true }
-                        Button(L.s("modpack_list_from_nexus")) { showImportSheet = true }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "square.and.arrow.down")
-                                .font(.system(size: 10))
-                            Text(L.s("common_import"))
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.accentGold)
-                        .foregroundStyle(Color.textDark)
-                        .clipShape(Capsule())
-                    }
-
-                    if appState.modpacks.count >= 2 {
-                        Button {
-                            showCompareSheet = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.left.arrow.right")
-                                    .font(.system(size: 10))
-                                Text(L.s("modpack_list_compare"))
-                                    .font(.system(size: 11, weight: .medium))
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.stardewBlue)
-                            .foregroundStyle(.white)
-                            .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button {
-                        showNearbyCompareSheet = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "antenna.radiowaves.left.and.right")
-                                .font(.system(size: 10))
-                            Text(L.s("modpack_list_nearby"))
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.stardewPurple)
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.vertical, 6)
-
-                // Vanilla profile (always present, not editable)
-                HStack(spacing: 10) {
-                    Image(systemName: "leaf")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.stardewGreen)
-
-                    Text(L.s("modpack_list_vanilla"))
-                        .font(.stardew(size: 18))
-                        .foregroundStyle(Color.textDark)
-
-                    Text(L.s("modpack_builtin"))
-                        .font(.stardew(size: 12))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.stardewGreen.opacity(0.15))
-                        .foregroundStyle(Color.stardewGreen)
-                        .clipShape(Capsule())
-
-                    Text(L.s("modpack_list_zero_mods"))
-                        .font(.stardew(size: 14))
-                        .foregroundStyle(Color.textMuted)
-
-                    Spacer()
-
-                    Button {
-                        applyVanilla()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 10))
-                            Text(L.s("modpack_load_profile"))
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.stardewGreen)
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(appState.isImporting || appState.isModpackLoading)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(Color.parchmentAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color.frameBorder, lineWidth: 3)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color.frameBorderDark, lineWidth: 1)
-                        .padding(2)
-                )
+                .padding(.bottom, 16)
+                Divider().overlay(Color.stardewDivider)
+                vanillaProfile
+                Divider().overlay(Color.stardewDivider)
 
                 // Saved modpacks
                 if appState.modpacks.isEmpty {
@@ -239,6 +40,7 @@ struct ModpackListView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(Color.textMuted)
                     }
+                    .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
                 } else {
                     let displayedModpacks = modpackSearchText.isEmpty
@@ -252,6 +54,7 @@ struct ModpackListView: View {
                                 .foregroundStyle(Color.textMedium)
                             Button(L.s("clear_search")) { modpackSearchText = "" }
                         }
+                        .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
                     }
                     ForEach(displayedModpacks) { modpack in
@@ -272,26 +75,11 @@ struct ModpackListView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
         }
         .scrollContentBackground(.hidden)
         .background(Color.parchment)
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Text(L.s("modpack_list_status", appState.modpacks.count, appState.mods.count))
-                Spacer()
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(Color.textMuted)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .background(
-                Color.parchmentHeader
-                    .overlay(alignment: .top) {
-                        Color.stardewDivider.opacity(0.3).frame(height: 1)
-                    }
-            )
-        }
         .sheet(isPresented: $showCreateSheet) {
             ModpackCreateSheet()
                 .environment(appState)
@@ -326,6 +114,101 @@ struct ModpackListView: View {
             NearbyCompareSheet()
                 .environment(appState)
         }
+    }
+
+    private var profileActions: some View {
+        HStack(spacing: 10) {
+            Button {
+                showCreateSheet = true
+            } label: {
+                Label(L.s("modpack_create_title"), systemImage: "plus")
+                    .foregroundStyle(.white)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color.actionFill)
+
+            Menu {
+                Button(L.s("modpack_list_from_file")) { importFromFile() }
+                Button(L.s("modpack_list_from_clipboard")) { appState.importModpackFromClipboard() }
+                Divider()
+                Button(L.s("modpack_list_from_url")) { showImportSheet = true }
+                Button(L.s("modpack_list_from_nexus")) { showImportSheet = true }
+            } label: {
+                Label(L.s("common_import"), systemImage: "square.and.arrow.down")
+            }
+            .fixedSize()
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { compareActions }
+                    .fixedSize()
+                HStack(spacing: 10) { compareActions }
+                    .labelStyle(.iconOnly)
+                    .fixedSize()
+            }
+        }
+        .buttonStyle(.borderless)
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(Color.textDark)
+    }
+
+    @ViewBuilder
+    private var compareActions: some View {
+        if appState.modpacks.count >= 2 {
+            Button { showCompareSheet = true } label: {
+                Label(L.s("modpack_list_compare"), systemImage: "arrow.left.arrow.right")
+            }
+            .help(L.s("modpack_list_compare"))
+        }
+        Button { showNearbyCompareSheet = true } label: {
+            Label(L.s("modpack_list_nearby"), systemImage: "antenna.radiowaves.left.and.right")
+        }
+        .help(L.s("modpack_list_nearby"))
+    }
+
+    private var profileSearch: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").accessibilityHidden(true)
+            TextField(L.s("modpack_search_profiles"), text: $modpackSearchText)
+                .textFieldStyle(.plain)
+                .foregroundStyle(Color.textDark)
+            if !modpackSearchText.isEmpty {
+                Button { modpackSearchText = "" } label: {
+                    Label(L.s("clear_search"), systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(Color.textMedium)
+        .padding(.horizontal, 9)
+        .frame(height: 28)
+        .background(Color.parchmentAlt, in: RoundedRectangle(cornerRadius: 6))
+        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.cardBorder, lineWidth: 1) }
+    }
+
+    private var vanillaProfile: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "leaf")
+                .foregroundStyle(Color.actionInk)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L.s("modpack_list_vanilla"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.textDark)
+                Text("\(L.s("modpack_builtin")) · \(L.s("modpack_list_zero_mods"))")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.textMedium)
+            }
+            Spacer()
+            Button(L.s("modpack_load_profile"), action: applyVanilla)
+                .buttonStyle(.bordered)
+                .foregroundStyle(Color.actionInk)
+                .disabled(appState.isImporting || appState.isModpackLoading)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 
     // MARK: - Actions

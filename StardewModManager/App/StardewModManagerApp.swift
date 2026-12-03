@@ -135,13 +135,6 @@ struct StardewModManagerApp: App {
     }
 }
 
-struct PlayButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.7 : 1.0)
-    }
-}
-
 struct ContentView: View {
     @Environment(AppState.self) private var appState
 
@@ -153,15 +146,21 @@ struct ContentView: View {
                 // Main content
                 HStack(spacing: 0) {
                     SidebarView()
-                        .frame(width: 220)
+                        .frame(width: 200)
 
                     switch appState.sidebarSelection {
                     case .modpacks:
-                        ModpackListView()
+                        VStack(spacing: 0) {
+                            WorkspaceHeading(.modpacks)
+                            ModpackListView()
+                        }
                     case .installedMods:
                         InstalledModsView()
                     case .browseNexus:
-                        NexusBrowseView()
+                        VStack(spacing: 0) {
+                            WorkspaceHeading(.browseNexus)
+                            NexusBrowseView()
+                        }
                     case nil:
                         Text(L.s("sidebar_select_item"))
                             .foregroundStyle(.secondary)
@@ -219,7 +218,7 @@ private struct WindowAccessor: NSViewRepresentable {
 
     private func applyTitlebarStyle(to window: NSWindow?) {
         guard let window else { return }
-        window.backgroundColor = NSColor(Color.parchmentHeader)
+        window.backgroundColor = NSColor(Color.parchment)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none

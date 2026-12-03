@@ -24,6 +24,7 @@
 "menu_show_disabled" = "Только отключённые";
 
 /* Боковая панель */
+"workspace_installed_count" = "Установлено: %d";
 "sidebar_modpacks" = "Модпаки";
 "sidebar_mods" = "Моды";
 "sidebar_browse" = "Обзор";

@@ -24,6 +24,7 @@
 "menu_show_disabled" = "Nur deaktivierte";
 
 /* Seitenleiste */
+"workspace_installed_count" = "Installiert: %d";
 "sidebar_modpacks" = "Modpacks";
 "sidebar_mods" = "Mods";
 "sidebar_browse" = "Durchsuchen";

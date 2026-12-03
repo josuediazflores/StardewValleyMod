@@ -242,23 +242,48 @@ extension AppState {
         isNexusLoading = false
     }
 
-    func searchNexusMods(query: String) async {
-        isNexusLoading = true
-        nexusError = nil
-        nexusHasMore = true
-        do {
-            let result = try await nexusAPI.browseMods(sortBy: .downloads, searchText: query)
-            if Task.isCancelled { return }
-            nexusSearchResults = result
-        } catch {
-            if Task.isCancelled || error is CancellationError { return }
-            nexusError = error.localizedDescription
-        }
-        if Task.isCancelled { return }
-        isNexusLoading = false
+    struct NexusSearch {
+        var query = ""
+        var results: [NexusModInfo] = []
+        var isLoading = false
+        var hasMore = false
+        var error: String?
     }
 
-    enum NexusTab { case trending, latest, search }
+    func clearNexusSearch() {
+        nexusSearchTask?.cancel()
+        nexusSearchTask = nil
+        nexusSearch = NexusSearch()
+    }
+
+    func searchNexusMods(nextPage: Bool = false) {
+        let query = trimmedNexusSearchText
+        if nextPage {
+            guard nexusSearch.query == query, nexusSearch.hasMore, !nexusSearch.isLoading else { return }
+        } else {
+            clearNexusSearch()
+        }
+        guard !query.isEmpty else { return }
+        nexusSearch.query = query
+        nexusSearch.isLoading = true
+        let offset = nexusSearch.results.count
+        nexusSearchTask = Task {
+            guard !Task.isCancelled else { return }
+            do {
+                let page = try await nexusAPI.browseMods(sortBy: .downloads, offset: offset, searchText: query)
+                guard !Task.isCancelled else { return }
+                nexusSearch.results.append(contentsOf: page)
+                nexusSearch.hasMore = !page.isEmpty
+            } catch {
+                guard !Task.isCancelled else { return }
+                if !nextPage { nexusSearch.error = error.localizedDescription }
+            }
+            nexusSearch.isLoading = false
+            nexusSearchTask = nil
+        }
+    }
+
+    enum NexusTab { case trending, latest }
 
     func loadMoreMods(tab: NexusTab) async {
         guard !isNexusLoadingMore, nexusHasMore else { return }
@@ -272,9 +297,6 @@ extension AppState {
             case .latest:
                 newMods = try await nexusAPI.browseMods(sortBy: .createdAt, offset: nexusLatestMods.count)
                 if newMods.isEmpty { nexusHasMore = false } else { nexusLatestMods.append(contentsOf: newMods) }
-            case .search:
-                newMods = try await nexusAPI.browseMods(sortBy: .downloads, offset: nexusSearchResults.count, searchText: nexusSearchText)
-                if newMods.isEmpty { nexusHasMore = false } else { nexusSearchResults.append(contentsOf: newMods) }
             }
         } catch {
             // Silently fail on load-more

@@ -90,8 +90,18 @@ final class AppState {
     var nexusEssentialMods: [NexusModInfo] = []
     var nexusTrendingMods: [NexusModInfo] = []
     var nexusLatestMods: [NexusModInfo] = []
-    var nexusSearchResults: [NexusModInfo] = []
-    var nexusSearchText = ""
+    var nexusSearch = NexusSearch()
+    @ObservationIgnored var nexusSearchTask: Task<Void, Never>?
+    var nexusSearchText = "" {
+        didSet {
+            if !nexusSearch.query.isEmpty, trimmedNexusSearchText != nexusSearch.query {
+                clearNexusSearch()
+            }
+        }
+    }
+    var trimmedNexusSearchText: String {
+        nexusSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     var isNexusLoading = false
     var isNexusLoadingMore = false
     var nexusError: String?
@@ -194,7 +204,6 @@ final class AppState {
 
     var enabledCount: Int { mods.filter { $0.isEnabled }.count }
     var disabledCount: Int { mods.filter { !$0.isEnabled }.count }
-    var userModCount: Int { mods.filter { !$0.isBuiltIn }.count }
 
     // MARK: - Mod Loading
 

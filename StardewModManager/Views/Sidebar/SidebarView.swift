@@ -5,10 +5,22 @@ struct SidebarView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        @Bindable var state = appState
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                JunimoIcon(name: "Junimo_Green", size: 28)
+                    .accessibilityHidden(true)
+                Text(verbatim: "ModDew Valley")
+                    .font(.stardew(size: 26))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .foregroundStyle(Color.sidebarText)
+            .padding(.horizontal, 16)
+            .padding(.top, 9)
+            .padding(.bottom, 16)
 
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(SidebarItem.allCases, id: \.self) { item in
+            ForEach(SidebarItem.allCases) { item in
+                let selected = appState.sidebarSelection == item
                 Button {
                     appState.sidebarSelection = item
                 } label: {
@@ -16,101 +28,63 @@ struct SidebarView: View {
                         stardewIcon(for: item)
                             .accessibilityHidden(true)
                         Text(item.displayName)
-                            .font(.stardew(size: 17))
+                            .font(.system(size: 14, weight: selected ? .semibold : .medium))
                             .lineLimit(1)
-                        Spacer()
+                        Spacer(minLength: 4)
                         if item == .modpacks {
-                            Text("\(appState.modpacks.count)")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundStyle(Color.accentGold.opacity(0.7))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 1)
-                                .background(Color.accentGold.opacity(0.15))
-                                .clipShape(Capsule())
-                        }
-                        if item == .installedMods {
-                            if !appState.modUpdates.isEmpty {
-                                Text("\(appState.modUpdates.count)")
-                                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                                    .foregroundStyle(Color.stardewOrange)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 1)
-                                    .background(Color.stardewOrange.opacity(0.2))
-                                    .clipShape(Capsule())
-                                    .accessibilityLabel(L.s("installed_update_count", appState.modUpdates.count))
+                            counter(appState.modpacks.count)
+                        } else if item == .installedMods {
+                            if appState.modUpdates.isEmpty {
+                                counter(appState.mods.count)
                             } else {
-                                Text("\(appState.userModCount)")
-                                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                                    .foregroundStyle(Color.accentGold.opacity(0.7))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 1)
-                                    .background(Color.accentGold.opacity(0.15))
-                                    .clipShape(Capsule())
+                                Label(appState.modUpdates.count.formatted(), systemImage: "arrow.up.circle.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.sidebarText)
+                                    .accessibilityLabel(L.s("installed_update_count", appState.modUpdates.count))
                             }
                         }
                     }
+                    .foregroundStyle(Color.sidebarText)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(appState.sidebarSelection == item
-                                ? Color.accentGold.opacity(0.25)
-                                : Color.clear)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(appState.sidebarSelection == item
-                                ? Color.frameBorder
-                                : Color.clear, lineWidth: 2)
-                    )
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 7).fill(Color.actionFill)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .padding(.horizontal, 8)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
-            // Settings & Status (pinned to bottom)
-            VStack(spacing: 8) {
-                Color.frameBorder
-                    .frame(height: 2)
+            VStack(alignment: .leading, spacing: 4) {
+                Divider().overlay(Color.sidebarSecondary.opacity(0.45))
+                    .padding(.bottom, 6)
 
-                if let update = appState.availableUpdate {
+                if let update = appState.availableUpdate, let url = URL(string: update.htmlURL) {
                     Button {
-                        if let url = URL(string: update.htmlURL) {
-                            NSWorkspace.shared.open(url)
-                        }
+                        NSWorkspace.shared.open(url)
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.up.circle.fill")
-                                .font(.system(size: 12))
-                            Text(L.s("settings_update_available", update.version))
-                                .font(.stardew(size: 13))
-                        }
-                        .foregroundStyle(Color.stardewOrange)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
+                        Label(L.s("settings_update_available", update.version), systemImage: "arrow.up.circle.fill")
                     }
-                    .buttonStyle(.plain)
                 }
 
-                // Persistent launch button, always reachable from the sidebar.
                 Button {
                     appState.launchGame()
                 } label: {
-                    HStack(spacing: 8) {
-                        JunimoIcon(name: appState.selectedJunimoName, size: 16)
-                            .frame(width: 16, height: 16)
+                    HStack(spacing: 9) {
+                        JunimoIcon(name: appState.selectedJunimoName, size: 18)
                             .accessibilityHidden(true)
                         Text(L.s("modpack_list_play"))
-                            .font(.stardew(size: 15))
                         Spacer()
                     }
-                    .foregroundStyle(Color.accentGold)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 2)
+                    .frame(minHeight: 26)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .disabled(!appState.settings.isSMAPIInstalled)
                 .help(L.s("modpack_list_play_help"))
                 .accessibilityLabel(L.s("modpack_list_play_help"))
@@ -118,56 +92,45 @@ struct SidebarView: View {
                 Button {
                     openSettings()
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 12))
-                        Text(L.s("sidebar_settings"))
-                            .font(.stardew(size: 15))
-                    }
-                    .foregroundStyle(Color.accentGold.opacity(0.8))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 2)
+                    Label(L.s("sidebar_settings"), systemImage: "gearshape")
+                        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
 
                 if appState.settings.isGamePathValid {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(appState.settings.isSMAPIInstalled ? Color.stardewGreen : Color.stardewRed)
-                            .frame(width: 7, height: 7)
-                            .accessibilityHidden(true)
-                        Text(appState.settings.isSMAPIInstalled ? L.s("sidebar_smapi_ready") : L.s("sidebar_smapi_not_found"))
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.accentGold.opacity(0.5))
-                        Spacer()
+                    let ready = appState.settings.isSMAPIInstalled
+                    Label {
+                        Text(ready ? L.s("sidebar_smapi_ready") : L.s("sidebar_smapi_not_found"))
+                    } icon: {
+                        Image(systemName: ready ? "checkmark.circle.fill" : "exclamationmark.circle")
                     }
+                    .font(.caption)
+                    .foregroundStyle(Color.sidebarSecondary)
+                    .padding(.top, 2)
                 } else {
                     Button {
                         appState.chooseGameFolder()
                     } label: {
                         Label(L.s("library_choose_game_folder"), systemImage: "folder")
                     }
-                    .buttonStyle(.plain)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .buttonStyle(.plain)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Color.sidebarText)
             .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.bottom, 14)
         }
-        .padding(.top, 36)
-        .background(
-            LinearGradient(colors: [.sidebarWoodLight, .sidebarWood],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        )
-        .overlay(alignment: .trailing) {
-            Color.frameBorder
-                .frame(width: 3)
-                .ignoresSafeArea()
-        }
-        .foregroundStyle(Color.accentGold)
-        .tint(.accentGold)
+        .frame(maxHeight: .infinity)
+        .background(Color.sidebarWood.ignoresSafeArea())
         .navigationTitle("")
+    }
+
+    private func counter(_ count: Int) -> some View {
+        Text(count, format: .number)
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(Color.sidebarSecondary)
     }
 
     @ViewBuilder

@@ -24,6 +24,7 @@
 "menu_show_disabled" = "仅显示已禁用";
 
 /* 侧边栏 */
+"workspace_installed_count" = "已安装 %d 个";
 "sidebar_modpacks" = "模组包";
 "sidebar_mods" = "模组";
 "sidebar_browse" = "浏览";

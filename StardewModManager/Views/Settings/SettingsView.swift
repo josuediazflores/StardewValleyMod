@@ -26,41 +26,15 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Tab bar
-            HStack(spacing: 0) {
-                ForEach(SettingsTab.allCases) { tab in
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            selectedTab = tab
-                        }
-                    } label: {
-                        Text(tab.displayName)
-                            .font(.stardew(size: 18))
-                            .lineLimit(1)
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 6)
-                            .background(
-                                selectedTab == tab
-                                    ? RoundedRectangle(cornerRadius: 4).fill(Color.accentGold)
-                                    : nil
-                            )
-                            .foregroundStyle(
-                                selectedTab == tab
-                                    ? Color.textDark
-                                    : Color.textMuted
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            .background(Color.parchmentHeader)
+            StardewSegmentedPicker(selection: $selectedTab, label: { $0.displayName })
+                .fixedSize()
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .background(Color.parchment)
 
             Divider().overlay(Color.stardewDivider)
 
-            // Tab content
-            Group {
+            ScrollView {
                 switch selectedTab {
                 case .general:
                     GeneralSettingsTab()
@@ -72,6 +46,7 @@ struct SettingsView: View {
                     AboutSettingsTab()
                 }
             }
+            .scrollBounceBehavior(.basedOnSize)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.parchment)
@@ -85,44 +60,18 @@ struct GeneralSettingsTab: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        @Bindable var state = appState
+        @Bindable var settings = appState.settings
         VStack(alignment: .leading, spacing: 16) {
             // Theme picker
             HStack(spacing: 12) {
                 Text(L.s("settings_theme"))
-                    .font(.stardew(size: 16))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.textDark)
                     .frame(width: 160, alignment: .leading)
 
-                HStack(spacing: 0) {
-                    ForEach(AppTheme.allCases) { theme in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                appState.settings.theme = theme
-                            }
-                        } label: {
-                            Text(theme.displayName)
-                                .font(.stardew(size: 16))
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 4)
-                                .background(
-                                    appState.settings.theme == theme
-                                        ? RoundedRectangle(cornerRadius: 4).fill(Color.accentGold)
-                                        : nil
-                                )
-                                .foregroundStyle(
-                                    appState.settings.theme == theme
-                                        ? Color.textDark
-                                        : Color.textMuted
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(Color.stardewDivider, lineWidth: 1)
-                )
+                StardewSegmentedPicker(selection: $settings.theme, label: { $0.displayName })
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(L.s("settings_theme"))
 
                 Spacer()
             }
@@ -130,7 +79,7 @@ struct GeneralSettingsTab: View {
             // Language picker
             HStack(spacing: 12) {
                 Text(L.s("settings_language"))
-                    .font(.stardew(size: 16))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.textDark)
                     .frame(width: 160, alignment: .leading)
 
@@ -148,25 +97,11 @@ struct GeneralSettingsTab: View {
                     Button { appState.settings.language = "zh-Hans" } label: { Text("简体中文") }
                     Button { appState.settings.language = "ru" } label: { Text("Русский") }
                 } label: {
-                    HStack(spacing: 6) {
-                        Text(languageDisplayName(appState.settings.language))
-                            .font(.stardew(size: 16))
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 9))
-                    }
-                    .foregroundStyle(Color.textDark)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.accentGold)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(Color.stardewDivider, lineWidth: 1)
-                            )
-                    )
+                    Text(languageDisplayName(appState.settings.language))
                 }
-                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel(L.s("settings_language"))
+                .accessibilityValue(languageDisplayName(appState.settings.language))
 
                 Spacer()
             }
@@ -174,15 +109,15 @@ struct GeneralSettingsTab: View {
             // Sound effects toggle
             HStack(spacing: 12) {
                 Text(L.s("settings_sounds"))
-                    .font(.stardew(size: 16))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.textDark)
                     .frame(width: 160, alignment: .leading)
+                    .accessibilityHidden(true)
 
-                Toggle("", isOn: Binding(
-                    get: { appState.settings.enableSounds },
-                    set: { appState.settings.enableSounds = $0 }
-                ))
-                .toggleStyle(StardewToggleStyle())
+                Toggle(L.s("settings_sounds"), isOn: $settings.enableSounds)
+                    .toggleStyle(StardewToggleStyle())
+                    .labelsHidden()
+                    .accessibilityLabel(L.s("settings_sounds"))
 
                 Spacer()
             }
@@ -190,15 +125,15 @@ struct GeneralSettingsTab: View {
             // SMAPI console toggle
             HStack(spacing: 12) {
                 Text(L.s("settings_smapi_console"))
-                    .font(.stardew(size: 16))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.textDark)
                     .frame(width: 160, alignment: .leading)
+                    .accessibilityHidden(true)
 
-                Toggle("", isOn: Binding(
-                    get: { appState.settings.showSMAPIConsole },
-                    set: { appState.settings.showSMAPIConsole = $0 }
-                ))
-                .toggleStyle(StardewToggleStyle())
+                Toggle(L.s("settings_smapi_console"), isOn: $settings.showSMAPIConsole)
+                    .toggleStyle(StardewToggleStyle())
+                    .labelsHidden()
+                    .accessibilityLabel(L.s("settings_smapi_console"))
 
                 Spacer()
             }
@@ -207,7 +142,7 @@ struct GeneralSettingsTab: View {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     Text(L.s("settings_game_location"))
-                        .font(.stardew(size: 16))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color.textDark)
                         .frame(width: 160, alignment: .leading)
 
@@ -216,100 +151,44 @@ struct GeneralSettingsTab: View {
                         .foregroundStyle(Color.textMuted)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .help(appState.settings.gamePath)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     Button(L.s("common_browse")) {
                         appState.chooseGameFolder()
                     }
-                    .font(.stardew(size: 14))
-                    .foregroundStyle(Color.textDark)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.accentGold)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(Color.accentGoldBorder, lineWidth: 1)
-                            )
-                    )
-                    .buttonStyle(.plain)
+                    .controlSize(.small)
                 }
                 .padding(14)
 
                 Divider().overlay(Color.stardewDivider)
 
-                HStack(spacing: 24) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(appState.settings.isGamePathValid ? Color.stardewGreen : Color.stardewRed)
-                            .frame(width: 8, height: 8)
-                        Text(appState.settings.isGamePathValid ? L.s("settings_game_found") : L.s("settings_game_not_found"))
-                            .font(.stardew(size: 14))
-                            .foregroundStyle(appState.settings.isGamePathValid ? Color.stardewGreen : Color.stardewRed)
-                    }
-
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(appState.settings.isSMAPIInstalled ? Color.stardewGreen : Color.stardewRed)
-                            .frame(width: 8, height: 8)
-                        Text(appState.settings.isSMAPIInstalled ? L.s("settings_smapi_installed") : L.s("settings_smapi_not_found"))
-                            .font(.stardew(size: 14))
-                            .foregroundStyle(appState.settings.isSMAPIInstalled ? Color.stardewGreen : Color.stardewRed)
-                    }
-
-                    if !appState.settings.isSMAPIInstalled {
-                        if appState.isSMAPIInstalling {
-                            HStack(spacing: 6) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                Text(L.s("settings_installing"))
-                                    .font(.stardew(size: 14))
-                                    .foregroundStyle(Color.textMuted)
-                            }
-                        } else {
-                            Button {
-                                appState.installSMAPI()
-                            } label: {
-                                Text(L.s("settings_install_smapi"))
-                                    .font(.stardew(size: 14))
-                                    .foregroundStyle(Color.textDark)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 4)
-                                            .fill(Color.accentGold)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 4)
-                                                    .stroke(Color.accentGoldBorder, lineWidth: 1)
-                                            )
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { installationStatus }
+                    VStack(alignment: .leading, spacing: 8) { installationStatus }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
 
                 if let error = appState.smapiInstallError {
-                    VStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(error)
                             .font(.system(size: 12))
-                            .foregroundStyle(Color.stardewRed)
-                            .multilineTextAlignment(.center)
+                            .foregroundStyle(Color.textDark)
+                            .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 12) {
                             Button(L.s("common_retry")) { appState.installSMAPI() }
-                                .font(.stardew(size: 12))
-                                .foregroundStyle(Color.stardewBlue)
-                                .buttonStyle(.plain)
+                                .font(.system(size: 12))
+                                .tint(Color.actionInk)
+                                .buttonStyle(.link)
                             Button(L.s("settings_manual_install")) {
                                 if let url = URL(string: "https://smapi.io") {
                                     NSWorkspace.shared.open(url)
                                 }
                             }
-                            .font(.stardew(size: 12))
-                            .foregroundStyle(Color.textMuted)
-                            .buttonStyle(.plain)
+                            .font(.system(size: 12))
+                            .tint(Color.actionInk)
+                            .buttonStyle(.link)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -321,59 +200,54 @@ struct GeneralSettingsTab: View {
                     .fill(Color.parchmentAlt)
                     .overlay(
                         RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.stardewDivider, lineWidth: 1)
+                            .strokeBorder(Color.cardBorder, lineWidth: 1)
                     )
             )
 
-            // Auto-Detect button
-            Button {
+            Button(L.s("settings_auto_detect")) {
                 if let path = GamePathDetector.detect() {
                     appState.settings.gamePath = path
                     appState.loadMods()
                 }
-            } label: {
-                Text(L.s("settings_auto_detect"))
-                    .font(.stardew(size: 16))
-                    .foregroundStyle(Color.textDark)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.accentGold)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(Color.accentGoldBorder, lineWidth: 1)
-                            )
-                    )
             }
-            .buttonStyle(.plain)
 
             Text(L.s("settings_reload_hint"))
-                .font(.stardew(size: 13))
+                .font(.system(size: 12))
                 .foregroundStyle(Color.textMuted)
 
-            Button {
+            Button(L.s("settings_show_welcome")) {
                 appState.settings.hasCompletedOnboarding = false
-            } label: {
-                Text(L.s("settings_show_welcome"))
-                    .font(.stardew(size: 16))
-                    .foregroundStyle(Color.textDark)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.accentGold)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(Color.accentGoldBorder, lineWidth: 1)
-                            )
-                    )
             }
-            .buttonStyle(.plain)
-
-            Spacer()
         }
         .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var installationStatus: some View {
+        let valid = appState.settings.isGamePathValid
+        let installed = appState.settings.isSMAPIInstalled
+        statusLabel(valid ? "settings_game_found" : "settings_game_not_found", ready: valid)
+        statusLabel(installed ? "settings_smapi_installed" : "settings_smapi_not_found", ready: installed)
+        if !installed {
+            if appState.isSMAPIInstalling {
+                ProgressView(L.s("settings_installing"))
+                    .controlSize(.small)
+            } else {
+                Button(L.s("settings_install_smapi")) { appState.installSMAPI() }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    private func statusLabel(_ key: String, ready: Bool) -> some View {
+        Label {
+            Text(L.s(key)).foregroundStyle(Color.textDark)
+        } icon: {
+            Image(systemName: ready ? "checkmark.circle.fill" : "exclamationmark.circle")
+                .foregroundStyle(ready ? Color.actionInk : Color.textMedium)
+        }
+        .font(.system(size: 12))
     }
 
     private func languageDisplayName(_ code: String) -> String {

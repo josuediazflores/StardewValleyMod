@@ -22,7 +22,7 @@ struct InstalledModsView: View {
             HSplitView {
                 libraryPane(compact: compact)
                 if !compact, !isBatchMode, let mod = appState.selectedMod {
-                    inspector(for: mod) { appState.selectedModFolder = nil }
+                    ModDetailView(mod: mod) { appState.selectedModFolder = nil }
                         .frame(minWidth: 250, idealWidth: 300, maxWidth: 400)
                 }
             }
@@ -32,7 +32,7 @@ struct InstalledModsView: View {
         }
         .sheet(isPresented: $showCompactInspector) {
             if let mod = appState.selectedMod {
-                inspector(for: mod) { showCompactInspector = false }
+                ModDetailView(mod: mod, closeShortcut: .cancelAction) { showCompactInspector = false }
                     .frame(width: 360, height: 360)
             }
         }
@@ -46,7 +46,7 @@ struct InstalledModsView: View {
         let mods = appState.filteredMods
         let selectedMods = appState.editableMods(at: selectedFolders)
         return VStack(spacing: 0) {
-            // Filter bar
+            WorkspaceHeading(.installedMods)
             HStack(spacing: 12) {
                 ViewThatFits(in: .horizontal) {
                     StardewSegmentedPicker(selection: $state.filterMode, label: { $0.shortLabel })
@@ -70,7 +70,7 @@ struct InstalledModsView: View {
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
                         .foregroundStyle(Color.textDark)
-                        .frame(width: 130)
+                        .frame(minWidth: 72)
                     if !appState.searchText.isEmpty {
                         Button {
                             appState.searchText = ""
@@ -80,214 +80,49 @@ struct InstalledModsView: View {
                                 .foregroundStyle(Color.textMuted)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(L.s("clear_search"))
                     }
                 }
                 .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .frame(maxWidth: 156, minHeight: 26)
                 .background(
                     RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.parchmentAlt)
+                        .fill(Color.parchment)
                         .overlay(
                             RoundedRectangle(cornerRadius: 6)
-                                .stroke(Color.frameBorder.opacity(0.5), lineWidth: 1)
+                                .strokeBorder(Color.cardBorder, lineWidth: 1)
                         )
                 )
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(Color.parchmentHeader)
+            .background(Color.parchment)
 
-            // Header bar with batch mode toggle
-            HStack(spacing: 8) {
-                if isBatchMode {
-                    let count = selectedMods.count
-                    Text(L.s("installed_selected_count", count))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(count > 0 ? Color.textDark : Color.textMuted)
-
-                    Button {
-                        let selectableFolders = Set(appState.filteredMods.filter { !$0.isBuiltIn }.map(\.installationFolder))
-                        if selectedFolders == selectableFolders {
-                            selectedFolders.removeAll()
-                        } else {
-                            selectedFolders = selectableFolders
-                        }
-                    } label: {
-                        let allSelected = selectedFolders == Set(mods.filter { !$0.isBuiltIn }.map(\.installationFolder))
-                        Text(allSelected ? L.s("installed_deselect_all") : L.s("installed_select_all"))
-                            .font(.system(size: 12))
+            if isBatchMode {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        selectionSummary(count: selectedMods.count, mods: mods)
+                        Spacer(minLength: 0)
+                        batchActions(count: selectedMods.count)
                     }
-                    .buttonStyle(.borderless)
-
-                    Spacer()
-
-                    Button {
-                        appState.batchEnableMods(selectedFolders)
-                        selectedFolders.removeAll()
-                        isBatchMode = false
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 11))
-                            Text(L.s("installed_enable"))
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(count > 0 ? Color.stardewGreenDark : Color.stardewGreenDark.opacity(0.3))
-                        )
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack { selectionSummary(count: selectedMods.count, mods: mods) }
+                        HStack { batchActions(count: selectedMods.count) }
                     }
-                    .buttonStyle(.borderless)
-                    .disabled(count == 0)
-
-                    Button {
-                        appState.batchDisableMods(selectedFolders)
-                        selectedFolders.removeAll()
-                        isBatchMode = false
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                            Text(L.s("installed_disable"))
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(count > 0 ? Color.stardewOrange : Color.stardewOrange.opacity(0.3))
-                        )
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(count == 0)
-
-                    Button {
-                        showBatchDeleteConfirmation = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "trash.fill")
-                                .font(.system(size: 11))
-                            Text(L.s("common_delete"))
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(count > 0 ? Color.stardewRed : Color.stardewRed.opacity(0.3))
-                        )
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(count == 0)
-
-                    Button(L.s("common_cancel")) {
-                        isBatchMode = false
-                        selectedFolders.removeAll()
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 13))
-                } else {
-                    Menu {
-                        Button(L.s("installed_choose_files"), action: openFilePicker)
-                        Button(L.s("installed_add_folder"), action: openFolderPicker)
-                        Button(L.s("installed_nexus_url")) {
-                            guard appState.hasGameFolderForAction() else { return }
-                            nexusURLInput = ""
-                            showNexusURLSheet = true
-                        }
-                        Button(L.s("installed_import_stardrop"), action: importFromStardrop)
-                    } label: {
-                        Label(L.s("installed_import"), systemImage: "square.and.arrow.down")
-                    } primaryAction: {
-                        openFilePicker()
-                    }
-                    .fixedSize()
-                    .tint(Color.stardewGreenDark)
-
-                    Spacer()
-
-                    if compact, appState.selectedMod != nil {
-                        Button { showCompactInspector = true } label: {
-                            Image(systemName: "sidebar.right")
-                        }
-                        .accessibilityLabel(L.s("installed_show_details"))
-                        .help(L.s("installed_show_details"))
-                    }
-
-                    if !appState.modUpdates.isEmpty {
-                        // Tappable pill that activates the existing Updates filter.
-                        Button {
-                            appState.filterMode = .updates
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.up.circle.fill")
-                                    .font(.system(size: 11))
-                                Text(L.s("installed_update_count", appState.modUpdates.count))
-                                    .font(.system(size: 13, weight: .medium))
-                            }
-                            .foregroundStyle(Color.stardewBlueText)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(
-                                Capsule().fill(Color.stardewBlueText.opacity(0.12))
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .help(L.s("installed_update_filter_help"))
-                        .accessibilityHint(L.s("installed_update_filter_help"))
-                    } else if appState.isCheckingUpdates {
-                        HStack(spacing: 4) {
-                            ProgressView()
-                                .scaleEffect(0.5)
-                                .frame(width: 12, height: 12)
-                            Text(L.s("installed_checking"))
-                                .font(.system(size: 12))
-                        }
-                        .foregroundStyle(Color.textMuted)
-                    }
-
-                    Button {
-                        appState.sortOption = appState.sortOption == .name ? .dateAdded : .name
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: appState.sortOption == .name ? "textformat.abc" : "calendar.badge.clock")
-                                .font(.system(size: 12))
-                            Text(appState.sortOption.displayName)
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .foregroundStyle(Color.textLight)
-                    }
-                    .buttonStyle(.borderless)
-                    .help(L.s("sort_help"))
-                    .accessibilityLabel(L.s("sort_help"))
-
-                    Button {
-                        isBatchMode = true
-                        selectedFolders.removeAll()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle")
-                                .font(.system(size: 14))
-                            Text(L.s("installed_select"))
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .foregroundStyle(Color.textLight)
-                    }
-                    .buttonStyle(.borderless)
-                    .help(L.s("installed_select_help"))
-                    .accessibilityLabel(L.s("installed_select_help"))
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    actionBar(compact: compact, iconsOnly: false)
+                    actionBar(compact: compact, iconsOnly: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Color.parchmentHeader)
 
-            Color.frameBorder.frame(height: 3)
+            Rectangle().fill(Color.stardewDivider).frame(height: 1).padding(.horizontal, 16)
 
             if mods.isEmpty {
                 if !appState.settings.isGamePathValid {
@@ -366,8 +201,8 @@ struct InstalledModsView: View {
                                     )
 
                                     if index < mods.count - 1 {
-                                        Color.stardewDivider.opacity(0.2).frame(height: 1)
-                                            .padding(.leading, 31)
+                                        Color.stardewDivider.frame(height: 1)
+                                            .padding(.horizontal, 16)
                                     }
                                 }
                                 .id(mod.installationFolder)
@@ -390,7 +225,7 @@ struct InstalledModsView: View {
                 }
             }
         }
-        .frame(minWidth: compact ? 0 : 500)
+        .frame(minWidth: compact ? 0 : 490)
         .background(Color.parchment)
         .overlay(
             Rectangle()
@@ -479,25 +314,136 @@ struct InstalledModsView: View {
         }
     }
 
-    private func inspector(for mod: Mod, close: @escaping () -> Void) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
+    @ViewBuilder
+    private func selectionSummary(count: Int, mods: [Mod]) -> some View {
+        let selectable = Set(mods.filter { !$0.isBuiltIn }.map(\.installationFolder))
+        let allSelected = !selectable.isEmpty && selectedFolders == selectable
+        Text(L.s("installed_selected_count", count))
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Color.textDark)
+        Button(allSelected ? L.s("installed_deselect_all") : L.s("installed_select_all")) {
+            selectedFolders = allSelected ? [] : selectable
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Color.actionInk)
+    }
+
+    @ViewBuilder
+    private func batchActions(count: Int) -> some View {
+        Group {
+            Button(L.s("installed_enable")) {
+                appState.batchEnableMods(selectedFolders)
+                finishBatchSelection()
+            }
+            Button(L.s("installed_disable")) {
+                appState.batchDisableMods(selectedFolders)
+                finishBatchSelection()
+            }
+            Button(L.s("common_delete"), role: .destructive) {
+                showBatchDeleteConfirmation = true
+            }
+        }
+        .disabled(count == 0)
+        Button(L.s("common_cancel"), action: finishBatchSelection)
+    }
+
+    private func finishBatchSelection() {
+        selectedFolders.removeAll()
+        isBatchMode = false
+    }
+
+    private func actionBar(compact: Bool, iconsOnly: Bool) -> some View {
+        HStack(spacing: 12) {
+            Menu {
+                Button(L.s("installed_choose_files"), action: openFilePicker)
+                Button(L.s("installed_add_folder"), action: openFolderPicker)
+                Button(L.s("installed_nexus_url")) {
+                    guard appState.hasGameFolderForAction() else { return }
+                    nexusURLInput = ""
+                    showNexusURLSheet = true
+                }
+                Button(L.s("installed_import_stardrop"), action: importFromStardrop)
+            } label: {
+                Label(L.s("installed_import"), systemImage: "square.and.arrow.down")
+            } primaryAction: {
+                openFilePicker()
+            }
+            .fixedSize()
+            .tint(Color.actionInk)
+
+            Spacer()
+
+            if compact, appState.selectedMod != nil {
+                Button { showCompactInspector = true } label: {
+                    Image(systemName: "sidebar.right")
+                }
+                .accessibilityLabel(L.s("installed_show_details"))
+                .help(L.s("installed_show_details"))
+            }
+
+            if !appState.modUpdates.isEmpty {
+                // Tappable pill that activates the existing Updates filter.
                 Button {
-                    close()
+                    appState.filterMode = .updates
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(Color.textMuted)
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 11))
+                        Text(L.s("installed_update_count", appState.modUpdates.count))
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .foregroundStyle(Color.stardewBlueText)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule().fill(Color.stardewBlueText.opacity(0.12))
+                    )
                 }
                 .buttonStyle(.plain)
+                .help(L.s("installed_update_filter_help"))
+                .accessibilityHint(L.s("installed_update_filter_help"))
+            } else if appState.isCheckingUpdates {
+                HStack(spacing: 4) {
+                    ProgressView()
+                        .scaleEffect(0.5)
+                        .frame(width: 12, height: 12)
+                    Text(L.s("installed_checking"))
+                        .font(.system(size: 12))
+                }
+                .foregroundStyle(Color.textMuted)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
 
-            ModDetailView(mod: mod)
+            Button {
+                appState.sortOption = appState.sortOption == .name ? .dateAdded : .name
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: appState.sortOption == .name ? "textformat.abc" : "calendar.badge.clock")
+                        .font(.system(size: 12))
+                    if !iconsOnly { Text(appState.sortOption.displayName) }
+                }
+                .foregroundStyle(Color.textDark)
+            }
+            .buttonStyle(.borderless)
+            .help(L.s("sort_help"))
+            .accessibilityLabel(L.s("sort_help"))
+            .accessibilityValue(appState.sortOption.displayName)
+
+            Button {
+                isBatchMode = true
+                selectedFolders.removeAll()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 14))
+                    if !iconsOnly { Text(L.s("installed_select")) }
+                }
+                .foregroundStyle(Color.textDark)
+            }
+            .buttonStyle(.borderless)
+            .help(L.s("installed_select_help"))
+            .accessibilityLabel(L.s("installed_select_help"))
         }
-        .background(Color.parchment)
+        .lineLimit(1)
     }
 
     private func toggleSelection(_ mod: Mod) {
@@ -690,7 +636,7 @@ private struct InstalledModRow: View {
                     } label: {
                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 18))
-                            .foregroundStyle(isSelected ? Color.accentGold : Color.textMuted.opacity(0.4))
+                            .foregroundStyle(isSelected ? Color.actionInk : Color.textMuted)
                     }
                     .buttonStyle(.borderless)
                     .padding(.trailing, 8)
@@ -704,26 +650,27 @@ private struct InstalledModRow: View {
                 // Enable/disable dot (secondary indicator; the trailing Toggle is the
                 // primary control and carries the accessible state).
                 Circle()
-                    .fill(mod.isEnabled ? Color.stardewGreen : Color.stardewRed.opacity(0.5))
-                    .frame(width: 8, height: 8)
+                    .fill(mod.isEnabled ? Color.stardewGreen : Color.stardewRed.opacity(0.72))
+                    .frame(width: 9, height: 9)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(mod.manifest.name)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Color.textDark)
                             .lineLimit(1)
+                            .layoutPriority(1)
+                            .help(mod.manifest.name)
 
                         if let folder = mod.subfolder {
                             Text(folder)
-                                .font(.system(size: 9))
+                                .font(.system(size: 11))
                                 .lineLimit(1)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Color.accentGold.opacity(0.15))
-                                .foregroundStyle(Color.accentGoldDark)
-                                .clipShape(Capsule())
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.parchmentAlt, in: RoundedRectangle(cornerRadius: 4))
+                                .foregroundStyle(Color.textMedium)
                                 .help(folder)
                         }
 
@@ -732,9 +679,8 @@ private struct InstalledModRow: View {
                                 .font(.caption2)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(.blue.opacity(0.15))
-                                .foregroundStyle(.blue)
-                                .clipShape(Capsule())
+                                .background(Color.parchmentAlt, in: RoundedRectangle(cornerRadius: 4))
+                                .foregroundStyle(Color.textMedium)
                         }
 
                         if mod.resolvedDependencies.contains(where: \.blocksLoading) {
@@ -747,12 +693,10 @@ private struct InstalledModRow: View {
                     }
 
                     Text(mod.manifest.author)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.textLight)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.textMedium)
                         .lineLimit(1)
                 }
-                // State is conveyed by more than color: disabled rows also dim.
-                .opacity(mod.isEnabled ? 1 : 0.55)
             }
 
             Spacer(minLength: 12)
@@ -762,7 +706,9 @@ private struct InstalledModRow: View {
                 HStack(spacing: 6) {
                     Text("v\(mod.manifest.version)")
                         .font(.system(size: 12))
+                        .monospacedDigit()
                         .foregroundStyle(Color.textDark)
+                        .lineLimit(1)
 
                     if let update = appState.modUpdates[mod.id] {
                         Button {
@@ -787,14 +733,7 @@ private struct InstalledModRow: View {
                     }
                 }
 
-                let typeColor: Color = mod.modType == .codeMod ? .stardewPurple : .stardewOrange
-                Text(mod.modType.displayName)
-                    .font(.system(size: 10, weight: .medium))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(typeColor.opacity(0.1))
-                    .foregroundStyle(typeColor)
-                    .clipShape(Capsule())
+                ModTypeLabel(type: mod.modType)
             }
 
             // Enable/disable toggle (primary control). Hidden in batch mode and for
@@ -806,30 +745,23 @@ private struct InstalledModRow: View {
                 ))
                 .toggleStyle(StardewToggleStyle())
                 .labelsHidden()
-                .padding(.leading, 12)
+                .padding(.leading, 22)
                 .accessibilityLabel(mod.manifest.name)
                 .accessibilityValue(mod.isEnabled ? L.s("detail_enabled") : L.s("detail_disabled"))
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
-        .opacity(isBatchMode && mod.isBuiltIn ? 0.3 : 1.0)
+        .opacity(isBatchMode && mod.isBuiltIn ? 0.75 : 1.0)
         .background(
             isBatchMode && isSelected
-                ? Color.accentGold.opacity(0.2)
+                ? Color.rowSelected
                 : appState.selectedModFolder == mod.installationFolder && !isBatchMode
                     ? Color.rowSelected
                     : isHovered
                         ? Color.rowHover
                         : Color.clear
         )
-        .overlay(alignment: .leading) {
-            if isBatchMode && isSelected {
-                Color.accentGold.frame(width: 3)
-            } else if !isBatchMode && appState.selectedModFolder == mod.installationFolder {
-                Color.accentGold.frame(width: 3)
-            }
-        }
         .contentShape(Rectangle())
         .onTapGesture {
             if isBatchMode {

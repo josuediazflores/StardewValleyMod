@@ -151,7 +151,7 @@ struct NXMModpackPickerSheet: View {
                             HStack(spacing: 10) {
                                 Image(systemName: "plus.circle.fill")
                                     .font(.system(size: 14))
-                                    .foregroundStyle(Color.accentGold)
+                                    .foregroundStyle(Color.actionInk)
                                 Text(L.s("nxm_new_modpack"))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(Color.textDark)

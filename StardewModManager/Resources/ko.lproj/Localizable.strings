@@ -24,6 +24,7 @@
 "menu_show_disabled" = "비활성화된 모드만 보기";
 
 /* 사이드바 */
+"workspace_installed_count" = "설치됨 %d개";
 "sidebar_modpacks" = "모드팩";
 "sidebar_mods" = "모드";
 "sidebar_browse" = "탐색";

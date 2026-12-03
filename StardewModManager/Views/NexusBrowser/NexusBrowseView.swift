@@ -31,79 +31,66 @@ struct NexusBrowseView: View {
             NexusAPIKeySetupView()
         } else {
             VStack(spacing: 0) {
-                // Header
                 HStack(spacing: 12) {
-                    StardewSegmentedPicker(
-                        selection: $selectedTab,
-                        label: { $0.displayName }
-                    )
-                    .fixedSize()
-
-                    Spacer()
-
-                    Button {
-                        refreshCurrentTab()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Color.textMuted)
+                    ViewThatFits(in: .horizontal) {
+                        StardewSegmentedPicker(selection: $selectedTab, label: { $0.displayName })
+                            .fixedSize()
+                        Picker(L.s("common_browse"), selection: $selectedTab) {
+                            ForEach(NexusBrowseTab.allCases) { tab in
+                                Text(tab.displayName).tag(tab)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
                     }
-                    .buttonStyle(.borderless)
-                    .help("Refresh")
-
+                    Spacer(minLength: 4)
                     if let name = appState.settings.nexusUserName {
                         Label(name, systemImage: "person.circle")
                             .font(.system(size: 12))
-                            .foregroundStyle(Color.textMuted)
+                            .lineLimit(1)
+                            .foregroundStyle(Color.textMedium)
                     }
+                    Button(action: refreshCurrentTab) {
+                        Label(L.s("nexus_refresh"), systemImage: "arrow.clockwise")
+                            .labelStyle(.iconOnly)
+                            .frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(L.s("nexus_refresh"))
                 }
-                .padding()
-                .background(Color.parchmentHeader)
+                .foregroundStyle(Color.textDark)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
 
-                Color.frameBorder.frame(height: 2)
-
-                // Search bar (only in search tab)
                 if selectedTab == .search {
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(Color.textMuted)
-                        TextField(L.s("nexus_search_placeholder"), text: $state.nexusSearchText)
-                            .textFieldStyle(.plain)
-                            .font(.stardew(size: 16))
-                            .onSubmit {
-                                Task { await appState.searchNexusMods(query: appState.nexusSearchText) }
-                            }
-
-                        Button(L.s("nexus_search_button")) {
-                            Task { await appState.searchNexusMods(query: appState.nexusSearchText) }
+                    HStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundStyle(Color.textMedium)
+                                .accessibilityHidden(true)
+                            TextField(L.s("nexus_search_placeholder"), text: $state.nexusSearchText)
+                                .textFieldStyle(.plain)
+                                .onSubmit(search)
                         }
-                        .font(.stardew(size: 14))
+                        .font(.system(size: 13))
                         .foregroundStyle(Color.textDark)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(Color.accentGold)
-                        )
-                        .buttonStyle(.plain)
-                        .disabled(appState.nexusSearchText.isEmpty)
-                        .opacity(appState.nexusSearchText.isEmpty ? 0.5 : 1)
-                    }
-                    .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.parchmentAlt)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.frameBorder, lineWidth: 1)
-                            )
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                }
+                        .padding(.horizontal, 9)
+                        .frame(height: 29)
+                        .background(Color.parchmentAlt, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.cardBorder, lineWidth: 1) }
 
+                        Button(L.s("nexus_search_button"), action: search)
+                            .buttonStyle(.borderedProminent)
+                            .foregroundStyle(.white)
+                            .tint(Color.actionFill)
+                            .disabled(appState.trimmedNexusSearchText.isEmpty)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
+                }
+                Divider().overlay(Color.stardewDivider)
                 // Content
-                if appState.isNexusLoading {
+                if isLoading {
                     VStack(spacing: 12) {
                         ProgressView()
                         Text(L.s("nexus_loading"))
@@ -111,7 +98,7 @@ struct NexusBrowseView: View {
                             .foregroundStyle(Color.textMuted)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let error = appState.nexusError {
+                } else if let error = browseError {
                     VStack(spacing: 12) {
                         Image(systemName: "exclamationmark.triangle")
                             .font(.system(size: 28))
@@ -124,29 +111,22 @@ struct NexusBrowseView: View {
                         Button(L.s("common_retry")) {
                             refreshCurrentTab()
                         }
-                        .font(.stardew(size: 14))
-                        .foregroundStyle(Color.textDark)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(Color.accentGold)
-                        )
-                        .buttonStyle(.plain)
+                        .buttonStyle(.bordered)
+                        .foregroundStyle(Color.actionInk)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         LazyVGrid(columns: [
-                            GridItem(.adaptive(minimum: 280, maximum: 400), spacing: 20)
-                        ], spacing: 20) {
+                            GridItem(.adaptive(minimum: 280, maximum: 520), spacing: 16, alignment: .top)
+                        ], spacing: 18) {
                             ForEach(currentMods) { mod in
                                 let isInstalled = installedNexusIDs.contains(mod.modId)
                                 Button {
                                     selectedModForDetail = mod
                                 } label: {
                                     NexusModCardView(mod: mod, isInstalled: isInstalled, isLikelyModpack: mod.isLikelyModpack)
-                                        .contentShape(RoundedRectangle(cornerRadius: 12))
+                                        .contentShape(RoundedRectangle(cornerRadius: 8))
                                 }
                                 .buttonStyle(.plain)
                                 .focusable()
@@ -157,8 +137,8 @@ struct NexusBrowseView: View {
                                 }
                                 .overlay {
                                     if focusedCardID == mod.id {
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .strokeBorder(Color.textDark, lineWidth: 3)
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .strokeBorder(Color.actionInk, lineWidth: 3)
                                             .allowsHitTesting(false)
                                     }
                                 }
@@ -166,13 +146,11 @@ struct NexusBrowseView: View {
                                 .accessibilityValue([isInstalled ? L.s("nexus_installed") : nil, mod.author, mod.summary]
                                     .compactMap { $0 }.joined(separator: ", "))
                                 .onAppear {
-                                    if selectedTab != .essentials, mod.id == currentMods.last?.id {
-                                        Task { await appState.loadMoreMods(tab: currentAppTab) }
-                                    }
+                                    if mod.id == currentMods.last?.id { loadMore() }
                                 }
                             }
 
-                            if appState.isNexusLoadingMore {
+                            if isLoadingMore {
                                 ProgressView()
                                     .frame(maxWidth: .infinity)
                                     .padding()
@@ -219,37 +197,48 @@ struct NexusBrowseView: View {
         case .essentials: return appState.nexusEssentialMods
         case .trending: return appState.nexusTrendingMods
         case .latest: return appState.nexusLatestMods
-        case .search: return appState.nexusSearchResults
+        case .search: return appState.nexusSearch.results
         }
     }
 
-    private var currentAppTab: AppState.NexusTab {
+    private var isLoading: Bool {
+        selectedTab == .search ? appState.nexusSearch.isLoading && appState.nexusSearch.results.isEmpty : appState.isNexusLoading
+    }
+
+    private var isLoadingMore: Bool {
+        selectedTab == .search ? appState.nexusSearch.isLoading && !appState.nexusSearch.results.isEmpty : appState.isNexusLoadingMore
+    }
+
+    private var browseError: String? {
+        selectedTab == .search ? appState.nexusSearch.error : appState.nexusError
+    }
+
+    private func loadMore() {
         switch selectedTab {
-        case .essentials: return .trending // no pagination needed
-        case .trending: return .trending
-        case .latest: return .latest
-        case .search: return .search
+        case .essentials: break
+        case .trending: Task { await appState.loadMoreMods(tab: .trending) }
+        case .latest: Task { await appState.loadMoreMods(tab: .latest) }
+        case .search: appState.searchNexusMods(nextPage: true)
         }
+    }
+
+    private func search() {
+        appState.searchNexusMods()
     }
 
     private func refreshCurrentTab() {
-        Task {
-            appState.nexusError = nil
-            switch selectedTab {
-            case .essentials:
-                appState.nexusEssentialMods = []
-                await appState.loadEssentialMods()
-            case .trending:
-                appState.nexusTrendingMods = []
-                await appState.loadTrendingMods()
-            case .latest:
-                appState.nexusLatestMods = []
-                await appState.loadLatestMods()
-            case .search:
-                if !appState.nexusSearchText.isEmpty {
-                    await appState.searchNexusMods(query: appState.nexusSearchText)
-                }
-            }
+        switch selectedTab {
+        case .essentials:
+            appState.nexusEssentialMods = []
+            Task { await appState.loadEssentialMods() }
+        case .trending:
+            appState.nexusTrendingMods = []
+            Task { await appState.loadTrendingMods() }
+        case .latest:
+            appState.nexusLatestMods = []
+            Task { await appState.loadLatestMods() }
+        case .search:
+            search()
         }
     }
 }

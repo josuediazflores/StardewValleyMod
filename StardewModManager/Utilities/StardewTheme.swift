@@ -50,6 +50,10 @@ struct Palette {
     let accentGoldBorder: Color
     let accentGoldDark: Color
 
+    // Strong action text on paper and a dark fill for controls with white labels.
+    let actionInk: Color
+    let actionFill: Color
+
     // UI
     let toggleOff: Color
     let stardewDivider: Color
@@ -71,58 +75,60 @@ struct Palette {
 
 extension Palette {
     static let stardew = Palette(
-        sidebarWood: Color(hex: 0x5B3A21),
+        sidebarWood: Color(hex: 0x3D2C23),
         sidebarWoodLight: Color(hex: 0x6B4226),
         sidebarWoodDark: Color(hex: 0x3E2218),
-        parchment: Color(hex: 0xF5D6A0),
-        parchmentAlt: Color(hex: 0xECC888),
-        parchmentHeader: Color(hex: 0xE0B870),
-        frameBorder: Color(hex: 0xB8741A),
-        frameBorderDark: Color(hex: 0x8B5A14),
-        textDark: Color(hex: 0x3E2218),
-        textMedium: Color(hex: 0x5B3A21),
-        // textLight/textMuted darkened from 0x7A6344/0xA0855C so muted text
-        // clears ~4.5:1 on the lightest parchment.
-        textLight: Color(hex: 0x6B5335),
-        textMuted: Color(hex: 0x745B3C),
-        accentGold: Color(hex: 0xD4A96A),
-        accentGoldBorder: Color(hex: 0xB8842A),
-        accentGoldDark: Color(hex: 0x8B6914),
-        toggleOff: Color(hex: 0x8B7355),
-        stardewDivider: Color(hex: 0xB8741A),
-        rowEven: Color(hex: 0xF7DDB0),
-        rowOdd: Color(hex: 0xF0CC95),
-        rowHover: Color(hex: 0xE8C080),
-        rowSelected: Color(hex: 0xE0B870),
-        tableHeader: Color(hex: 0xDAAA60),
-        cardBorder: Color(hex: 0xB8741A),
+        parchment: Color(hex: 0xFBF5E9),
+        parchmentAlt: Color(hex: 0xF1E8D7),
+        parchmentHeader: Color(hex: 0xF7EFDF),
+        frameBorder: Color(hex: 0xAB9069),
+        frameBorderDark: Color(hex: 0x876D4E),
+        textDark: Color(hex: 0x302419),
+        textMedium: Color(hex: 0x584635),
+        textLight: Color(hex: 0x655444),
+        textMuted: Color(hex: 0x6E5A45),
+        accentGold: Color(hex: 0xE8D6AC),
+        accentGoldBorder: Color(hex: 0xB69764),
+        accentGoldDark: Color(hex: 0x795525),
+        actionInk: Color(hex: 0x365E37),
+        actionFill: Color(hex: 0x3F6138),
+        toggleOff: Color(hex: 0x827564),
+        stardewDivider: Color(hex: 0xCDBFA7),
+        rowEven: Color(hex: 0xFCF7ED),
+        rowOdd: Color(hex: 0xFAF4E7),
+        rowHover: Color(hex: 0xF1E8D3),
+        rowSelected: Color(hex: 0xDFE8CD),
+        tableHeader: Color(hex: 0xF3EAD8),
+        cardBorder: Color(hex: 0xCDBFA7),
         stardewBlueText: Color(hex: 0x2C5F8A)
     )
 
     static let pink = Palette(
-        sidebarWood: Color(hex: 0x9E4B6D),
+        sidebarWood: Color(hex: 0x562D40),
         sidebarWoodLight: Color(hex: 0xB05A7E),
         sidebarWoodDark: Color(hex: 0x7A3555),
-        parchment: Color(hex: 0xFFF0F3),
-        parchmentAlt: Color(hex: 0xFFE4EA),
-        parchmentHeader: Color(hex: 0xFFD6E0),
-        frameBorder: Color(hex: 0xC46A8A),
+        parchment: Color(hex: 0xFFF6F6),
+        parchmentAlt: Color(hex: 0xF4E5E8),
+        parchmentHeader: Color(hex: 0xFAEDF0),
+        frameBorder: Color(hex: 0xBE8CA0),
         frameBorderDark: Color(hex: 0x9E4A6A),
         textDark: Color(hex: 0x5C1A33),
-        textMedium: Color(hex: 0x8B3A5C),
-        textLight: Color(hex: 0xB06A8A),
-        textMuted: Color(hex: 0xC9879F),
+        textMedium: Color(hex: 0x744055),
+        textLight: Color(hex: 0x79485D),
+        textMuted: Color(hex: 0x795063),
         accentGold: Color(hex: 0xF2A0B5),
         accentGoldBorder: Color(hex: 0xD47A95),
         accentGoldDark: Color(hex: 0xB85A7A),
-        toggleOff: Color(hex: 0xC9879F),
-        stardewDivider: Color(hex: 0xC46A8A),
+        actionInk: Color(hex: 0x7E3A58),
+        actionFill: Color(hex: 0x7A405A),
+        toggleOff: Color(hex: 0x896A77),
+        stardewDivider: Color(hex: 0xD1B4BF),
         rowEven: Color(hex: 0xFFFAFC),
         rowOdd: Color(hex: 0xFFF0F5),
         rowHover: Color(hex: 0xFFE4ED),
-        rowSelected: Color(hex: 0xFFD6E3),
+        rowSelected: Color(hex: 0xF3DBE6),
         tableHeader: Color(hex: 0xF5D0DE),
-        cardBorder: Color(hex: 0xC46A8A),
+        cardBorder: Color(hex: 0xD5B6C0),
         stardewBlueText: Color(hex: 0x2C5F8A)
     )
 
@@ -134,26 +140,28 @@ extension Palette {
         sidebarWood: Color(hex: 0x1F1610),
         sidebarWoodLight: Color(hex: 0x281C10),
         sidebarWoodDark: Color(hex: 0x130D07),
-        parchment: Color(hex: 0x2A1F14),
-        parchmentAlt: Color(hex: 0x33261A),
-        parchmentHeader: Color(hex: 0x3D2E1F),
+        parchment: Color(hex: 0x29251F),
+        parchmentAlt: Color(hex: 0x322D26),
+        parchmentHeader: Color(hex: 0x2C2821),
         frameBorder: Color(hex: 0x8A6A3C),
         frameBorderDark: Color(hex: 0x5A421F),
         textDark: Color(hex: 0xF2E4CC),
         textMedium: Color(hex: 0xD8C3A0),
-        textLight: Color(hex: 0xB89B72),
-        textMuted: Color(hex: 0x9C835C),
+        textLight: Color(hex: 0xD6C3A3),
+        textMuted: Color(hex: 0xC5B192),
         accentGold: Color(hex: 0x8F6A30),
         accentGoldBorder: Color(hex: 0xB89050),
         accentGoldDark: Color(hex: 0xD9B878),
-        toggleOff: Color(hex: 0x5A4A32),
-        stardewDivider: Color(hex: 0x8A6A3C),
-        rowEven: Color(hex: 0x2E2216),
-        rowOdd: Color(hex: 0x241A10),
+        actionInk: Color(hex: 0xB1D69A),
+        actionFill: Color(hex: 0x466540),
+        toggleOff: Color(hex: 0x776A59),
+        stardewDivider: Color(hex: 0x645641),
+        rowEven: Color(hex: 0x2D2923),
+        rowOdd: Color(hex: 0x29251F),
         rowHover: Color(hex: 0x3A2C1C),
-        rowSelected: Color(hex: 0x46351F),
+        rowSelected: Color(hex: 0x394532),
         tableHeader: Color(hex: 0x3D2E1F),
-        cardBorder: Color(hex: 0x8A6A3C),
+        cardBorder: Color(hex: 0x665947),
         stardewBlueText: Color(hex: 0x7EC8E3)
     )
 
@@ -217,6 +225,11 @@ extension Color {
     // on-dark/background blue that stays constant across themes.
     static var stardewBlueText: Color { Palette.current.stardewBlueText }
 
+    static var actionInk: Color { Palette.current.actionInk }
+    static var actionFill: Color { Palette.current.actionFill }
+    static let sidebarText = Color(hex: 0xFFF4DF)
+    static let sidebarSecondary = Color(hex: 0xDECFB9)
+
     // UI
     static var toggleOff: Color { Palette.current.toggleOff }
     static var stardewDivider: Color { Palette.current.stardewDivider }
@@ -244,40 +257,12 @@ extension Color {
 
 struct StardewToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        // The Button gives the whole row a hit area, keyboard activation, and a
-        // focus ring; accessibilityRepresentation re-exposes it to VoiceOver as a
-        // real switch that announces its on/off value. The pixel-art visual and
-        // the 0.15s toggle animation are unchanged.
-        Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                configuration.isOn.toggle()
-            }
-        } label: {
-            HStack {
-                configuration.label
-                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(configuration.isOn ? Color.stardewGreen : Color.toggleOff)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(configuration.isOn ? Color.stardewGreenDark : Color(hex: 0x6B5535), lineWidth: 1)
-                        )
-                        .frame(width: 34, height: 18)
-
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(configuration.isOn ? Color.parchment : Color(hex: 0xD4C4A8))
-                        .frame(width: 14, height: 14)
-                        .padding(2)
-                }
-            }
-            .contentShape(Rectangle())
+        Toggle(isOn: configuration.$isOn) {
+            configuration.label
         }
-        .buttonStyle(.plain)
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) {
-                configuration.label
-            }
-        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .tint(Color.actionFill)
     }
 }
 
@@ -486,46 +471,34 @@ struct StardewSegmentedPicker<T: Hashable & Identifiable & CaseIterable>: View w
     let label: (T) -> String
 
     var body: some View {
-        let allItems = Array(T.allCases)
-        HStack(spacing: 0) {
-            ForEach(Array(allItems.enumerated()), id: \.offset) { index, item in
-                if index > 0 {
-                    Color.accentGoldBorder.opacity(0.3)
-                        .frame(width: 1)
-                        .padding(.vertical, 6)
-                }
+        HStack(spacing: 2) {
+            ForEach(Array(T.allCases)) { item in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        selection = item
-                    }
+                    selection = item
                 } label: {
                     Text(label(item))
-                        .font(.stardew(size: 18))
+                        .font(.system(size: 12, weight: selection == item ? .semibold : .regular))
                         .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(
-                            selection == item
-                                ? RoundedRectangle(cornerRadius: 4).fill(Color.accentGold)
-                                    .padding(4)
-                                : nil
-                        )
-                        .foregroundStyle(
-                            selection == item
-                                ? Color.textDark
-                                : Color.textMuted
-                        )
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: 23)
+                        .foregroundStyle(selection == item ? Color.white : Color.textMedium)
+                        .background {
+                            if selection == item {
+                                RoundedRectangle(cornerRadius: 4).fill(Color.actionFill)
+                            }
+                        }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == item ? .isSelected : [])
             }
         }
-        .background(
+        .padding(2)
+        .background(Color.parchment, in: RoundedRectangle(cornerRadius: 6))
+        .overlay {
             RoundedRectangle(cornerRadius: 6)
-                .fill(Color.parchmentAlt)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color.frameBorder, lineWidth: 2)
-                )
-        )
+                .strokeBorder(Color.stardewDivider, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
     }
 }
