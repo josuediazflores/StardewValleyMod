@@ -32,6 +32,8 @@
 "sidebar_smapi_ready" = "SMAPI bereit";
 "sidebar_smapi_not_found" = "SMAPI nicht gefunden";
 "sidebar_select_item" = "Wähle ein Element aus der Seitenleiste";
+"sidebar_hide" = "Seitenleiste ausblenden";
+"sidebar_show" = "Seitenleiste einblenden";
 
 /* Update-Hinweis */
 "update_available" = "Update verfügbar";

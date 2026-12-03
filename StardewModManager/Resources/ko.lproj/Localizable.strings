@@ -32,6 +32,8 @@
 "sidebar_smapi_ready" = "SMAPI 준비됨";
 "sidebar_smapi_not_found" = "SMAPI 없음";
 "sidebar_select_item" = "사이드바에서 항목을 선택하세요";
+"sidebar_hide" = "사이드바 가리기";
+"sidebar_show" = "사이드바 보기";
 
 /* 앱 업데이트 */
 "update_available" = "업데이트 가능";

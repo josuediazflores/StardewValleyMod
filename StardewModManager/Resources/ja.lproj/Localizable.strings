@@ -32,6 +32,8 @@
 "sidebar_smapi_ready" = "SMAPI 準備完了";
 "sidebar_smapi_not_found" = "SMAPI が見つかりません";
 "sidebar_select_item" = "サイドバーから項目を選択してください";
+"sidebar_hide" = "サイドバーを非表示";
+"sidebar_show" = "サイドバーを表示";
 
 /* アプリ更新 */
 "update_available" = "アップデートあり";

@@ -10,6 +10,7 @@ enum DefaultsKey {
     static let activeModpacks = "activeModpacksByGamePath"
     static let hasCompletedOnboarding = "hasCompletedOnboarding"
     static let showSMAPIConsole = "showSMAPIConsole"
+    static let sidebarHidden = "sidebarHidden"
 
     /// Legacy key: the Nexus API key used to live in UserDefaults before it moved to the
     /// Keychain. Kept only so AppSettings.init can migrate and clear any leftover value.

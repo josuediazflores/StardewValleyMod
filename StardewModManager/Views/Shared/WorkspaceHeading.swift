@@ -9,16 +9,22 @@ struct WorkspaceHeading: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(section == .browseNexus ? "Nexus Mods" : section.displayName)
-                .font(.stardew(size: 38))
-                .foregroundStyle(Color.textDark)
-                .accessibilityAddTraits(.isHeader)
-                .layoutPriority(1)
-            if let summary {
-                Text(summary)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.textMuted)
+        HStack(spacing: 12) {
+            SidebarToggleButton()
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .foregroundStyle(Color.textMedium)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(section == .browseNexus ? "Nexus Mods" : section.displayName)
+                    .font(.stardew(size: 38))
+                    .foregroundStyle(Color.textDark)
+                    .accessibilityAddTraits(.isHeader)
+                    .layoutPriority(1)
+                if let summary {
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.textMuted)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -33,5 +39,17 @@ struct WorkspaceHeading: View {
         case .modpacks: L.s("modpack_list_status", appState.modpacks.count, appState.mods.count)
         case .browseNexus: nil
         }
+    }
+}
+
+struct SidebarToggleButton: View {
+    @AppStorage(DefaultsKey.sidebarHidden) private var sidebarHidden = false
+
+    var body: some View {
+        let title = L.s(sidebarHidden ? "sidebar_show" : "sidebar_hide")
+        Button(title, systemImage: "sidebar.left") {
+            sidebarHidden.toggle()
+        }
+        .help(title)
     }
 }

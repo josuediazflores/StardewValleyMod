@@ -32,6 +32,8 @@
 "sidebar_smapi_ready" = "SMAPI prêt";
 "sidebar_smapi_not_found" = "SMAPI introuvable";
 "sidebar_select_item" = "Sélectionnez un élément dans la barre latérale";
+"sidebar_hide" = "Masquer la barre latérale";
+"sidebar_show" = "Afficher la barre latérale";
 
 /* Mise à jour disponible */
 "update_available" = "Mise à jour disponible";

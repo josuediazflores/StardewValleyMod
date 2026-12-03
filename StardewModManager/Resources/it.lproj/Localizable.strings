@@ -32,6 +32,8 @@
 "sidebar_smapi_ready" = "SMAPI pronto";
 "sidebar_smapi_not_found" = "SMAPI non trovato";
 "sidebar_select_item" = "Seleziona un elemento dalla barra laterale";
+"sidebar_hide" = "Nascondi la barra laterale";
+"sidebar_show" = "Mostra la barra laterale";
 
 /* Aggiornamento app */
 "update_available" = "Aggiornamento disponibile";

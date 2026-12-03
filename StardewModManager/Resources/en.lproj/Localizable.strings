@@ -32,6 +32,8 @@
 "sidebar_smapi_ready" = "SMAPI Ready";
 "sidebar_smapi_not_found" = "SMAPI Not Found";
 "sidebar_select_item" = "Select an item from the sidebar";
+"sidebar_hide" = "Hide Sidebar";
+"sidebar_show" = "Show Sidebar";
 
 /* App Update Prompt */
 "update_available" = "Update Available";

@@ -109,6 +109,13 @@ struct StardewModManagerApp: App {
             }
 
             CommandGroup(before: .toolbar) {
+                SidebarToggleButton()
+                    .id(appState.settings.language)
+                    .keyboardShortcut("s", modifiers: [.control, .command])
+                    .disabled(!appState.settings.hasCompletedOnboarding)
+
+                Divider()
+
                 Button(L.s("menu_show_all")) {
                     appState.filterMode = .all
                 }
@@ -137,16 +144,17 @@ struct StardewModManagerApp: App {
 
 struct ContentView: View {
     @Environment(AppState.self) private var appState
+    @AppStorage(DefaultsKey.sidebarHidden) private var sidebarHidden = false
 
     var body: some View {
-        @Bindable var state = appState
-
         ZStack {
             VStack(spacing: 0) {
                 // Main content
                 HStack(spacing: 0) {
-                    SidebarView()
-                        .frame(width: 200)
+                    if !sidebarHidden {
+                        SidebarView()
+                            .frame(width: 200)
+                    }
 
                     switch appState.sidebarSelection {
                     case .modpacks:
@@ -162,12 +170,17 @@ struct ContentView: View {
                             NexusBrowseView()
                         }
                     case nil:
-                        Text(L.s("sidebar_select_item"))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack {
+                            SidebarToggleButton()
+                            Text(L.s("sidebar_select_item"))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
+            .disabled(!appState.settings.hasCompletedOnboarding)
+            .accessibilityHidden(!appState.settings.hasCompletedOnboarding)
 
             ToastOverlayView()
                 .zIndex(0.5)

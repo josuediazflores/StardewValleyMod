@@ -32,6 +32,8 @@
 "sidebar_smapi_ready" = "SMAPI готов";
 "sidebar_smapi_not_found" = "SMAPI не найден";
 "sidebar_select_item" = "Выберите элемент на боковой панели";
+"sidebar_hide" = "Скрыть боковую панель";
+"sidebar_show" = "Показать боковую панель";
 
 /* Обновление приложения */
 "update_available" = "Доступно обновление";
