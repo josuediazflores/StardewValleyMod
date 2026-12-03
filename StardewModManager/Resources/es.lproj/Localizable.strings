@@ -45,6 +45,9 @@
 
 /* Mods instalados */
 "installed_search" = "Buscar mods...";
+"installed_row_spacing" = "Espaciado de filas";
+"installed_rows_comfortable" = "Amplio";
+"installed_rows_compact" = "Compacto";
 "installed_import" = "Importar";
 "installed_import_help" = "Importar archivos ZIP de mods";
 "installed_add_folder" = "Añadir carpeta";
@@ -92,6 +95,8 @@
 
 /* Modpack */
 "modpack_load_profile" = "Cargar perfil";
+"modpack_switch_summary" = "%1$d por activar · %2$d por desactivar · %3$d sin instalar";
+"modpack_switch_no_changes" = "Sin cambios";
 "modpack_share" = "Compartir";
 "modpack_share_smm" = "Compartir como .smm";
 "modpack_copy_clipboard" = "Copiar al portapapeles";
@@ -113,6 +118,10 @@
 
 /* Crear modpack */
 "modpack_create_title" = "Crear modpack";
+"modpack_emblem" = "Emblema del perfil";
+"modpack_emblem_strawberry" = "Fresa";
+"modpack_emblem_chicken" = "Gallina";
+"modpack_emblem_watering_can" = "Regadera";
 "modpack_create_name" = "Nombre";
 "modpack_create_name_placeholder" = "Mi modpack";
 "modpack_create_description" = "Descripción";
@@ -345,6 +354,7 @@
 "theme_stardew" = "Stardew";
 "theme_pink" = "Rosa";
 "theme_night" = "Noche";
+"theme_rainy_valley" = "Valle lluvioso";
 "settings_smapi_console" = "Consola SMAPI al iniciar";
 "file_picker_title" = "Elige un archivo";
 "file_picker_subtitle" = "Este mod tiene varios archivos. Elige cuál instalar.";

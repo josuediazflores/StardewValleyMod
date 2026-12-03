@@ -28,6 +28,7 @@ struct ModpackListView: View {
                 .padding(.bottom, 16)
                 Divider().overlay(Color.stardewDivider)
                 vanillaProfile
+                ProfileSwitchPreview(plan: ModpackService.plan(for: [], mods: appState.mods))
                 Divider().overlay(Color.stardewDivider)
 
                 // Saved modpacks
@@ -213,16 +214,18 @@ struct ModpackListView: View {
 
     private func applyVanilla() {
         guard appState.hasGameFolderForAction() else { return }
-        var count = 0
-        var failedCount = 0
-        for mod in appState.mods where mod.isEnabled && !mod.isBuiltIn {
-            do {
-                try ModManagementService.disableMod(mod, settings: appState.settings)
-                count += 1
-            } catch { failedCount += 1 }
+        let result: ApplyResult
+        do {
+            result = try ModpackService.apply(ModpackService.plan(for: [], mods: appState.mods),
+                                              settings: appState.settings)
+        } catch {
+            appState.errorMessage = error.localizedDescription
+            return
         }
         DependencyResolver.resolveAll(mods: appState.mods)
         appState.activeModpackID = nil
+        let failedCount = result.failures.count
+        let count = result.disabled.count
         if failedCount > 0 {
             appState.showToast("Vanilla profile loaded but \(failedCount) mod\(failedCount == 1 ? "" : "s") failed to disable.", type: .warning)
         } else {

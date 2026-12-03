@@ -45,6 +45,9 @@
 
 /* インストール済みMOD */
 "installed_search" = "MODを検索...";
+"installed_row_spacing" = "行の間隔";
+"installed_rows_comfortable" = "ゆったり";
+"installed_rows_compact" = "コンパクト";
 "installed_import" = "インポート";
 "installed_import_help" = "MODのZIPファイルをインポート";
 "installed_add_folder" = "フォルダ追加";
@@ -92,6 +95,8 @@
 
 /* MODパック */
 "modpack_load_profile" = "プロファイルを読み込む";
+"modpack_switch_summary" = "有効化 %1$d件 · 無効化 %2$d件 · 未導入 %3$d件";
+"modpack_switch_no_changes" = "変更なし";
 "modpack_share" = "共有";
 "modpack_share_smm" = ".smmとして共有";
 "modpack_copy_clipboard" = "クリップボードにコピー";
@@ -113,6 +118,10 @@
 
 /* MODパック作成 */
 "modpack_create_title" = "MODパックを作成";
+"modpack_emblem" = "プロフィールのアイコン";
+"modpack_emblem_strawberry" = "イチゴ";
+"modpack_emblem_chicken" = "ニワトリ";
+"modpack_emblem_watering_can" = "じょうろ";
 "modpack_create_name" = "名前";
 "modpack_create_name_placeholder" = "マイMODパック";
 "modpack_create_description" = "説明";
@@ -345,6 +354,7 @@
 "theme_stardew" = "Stardew";
 "theme_pink" = "ピンク";
 "theme_night" = "ナイト";
+"theme_rainy_valley" = "雨の谷";
 "settings_smapi_console" = "起動時にSMAPIコンソールを表示";
 "file_picker_title" = "ファイルを選択";
 "file_picker_subtitle" = "このModには複数のファイルがあります。インストールするものを選んでください。";

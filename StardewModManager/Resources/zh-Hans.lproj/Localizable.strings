@@ -45,6 +45,9 @@
 
 /* 已安装模组 */
 "installed_search" = "搜索模组...";
+"installed_row_spacing" = "行间距";
+"installed_rows_comfortable" = "宽松";
+"installed_rows_compact" = "紧凑";
 "installed_import" = "导入";
 "installed_import_help" = "导入模组 ZIP 文件";
 "installed_add_folder" = "添加文件夹";
@@ -92,6 +95,8 @@
 
 /* 模组包 */
 "modpack_load_profile" = "加载配置";
+"modpack_switch_summary" = "启用 %1$d 个 · 禁用 %2$d 个 · 缺少 %3$d 个";
+"modpack_switch_no_changes" = "无更改";
 "modpack_share" = "分享";
 "modpack_share_smm" = "以 .smm 分享";
 "modpack_copy_clipboard" = "复制到剪贴板";
@@ -113,6 +118,10 @@
 
 /* 创建模组包 */
 "modpack_create_title" = "创建模组包";
+"modpack_emblem" = "配置徽章";
+"modpack_emblem_strawberry" = "草莓";
+"modpack_emblem_chicken" = "鸡";
+"modpack_emblem_watering_can" = "洒水壶";
 "modpack_create_name" = "名称";
 "modpack_create_name_placeholder" = "我的模组包";
 "modpack_create_description" = "描述";
@@ -345,6 +354,7 @@
 "theme_stardew" = "Stardew";
 "theme_pink" = "粉色";
 "theme_night" = "夜间";
+"theme_rainy_valley" = "雨中山谷";
 "settings_smapi_console" = "启动时显示 SMAPI 控制台";
 "file_picker_title" = "选择文件";
 "file_picker_subtitle" = "此模组有多个文件，请选择要安装的文件。";

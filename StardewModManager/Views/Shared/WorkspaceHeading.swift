@@ -26,6 +26,23 @@ struct WorkspaceHeading: View {
                         .foregroundStyle(Color.textMuted)
                 }
             }
+            if section == .installedMods, let profile = appState.activeModpack {
+                Spacer(minLength: 0)
+                HStack(spacing: 7) {
+                    ModpackEmblemView(emblem: profile.emblem)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(L.s("nxm_current_profile"))
+                            .font(.caption)
+                            .foregroundStyle(Color.textMuted)
+                        Text(profile.name)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.textDark)
+                            .lineLimit(1)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .help(profile.name)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)

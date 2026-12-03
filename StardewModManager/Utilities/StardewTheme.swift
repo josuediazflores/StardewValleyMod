@@ -29,6 +29,8 @@ struct Palette {
     let sidebarWood: Color
     let sidebarWoodLight: Color
     let sidebarWoodDark: Color
+    let sidebarText: Color
+    let sidebarSecondary: Color
 
     // Parchment backgrounds (warm sandy tones matching in-game UI)
     let parchment: Color
@@ -78,6 +80,8 @@ extension Palette {
         sidebarWood: Color(hex: 0x3D2C23),
         sidebarWoodLight: Color(hex: 0x6B4226),
         sidebarWoodDark: Color(hex: 0x3E2218),
+        sidebarText: Color(hex: 0xFFF4DF),
+        sidebarSecondary: Color(hex: 0xDECFB9),
         parchment: Color(hex: 0xFBF5E9),
         parchmentAlt: Color(hex: 0xF1E8D7),
         parchmentHeader: Color(hex: 0xF7EFDF),
@@ -107,6 +111,8 @@ extension Palette {
         sidebarWood: Color(hex: 0x562D40),
         sidebarWoodLight: Color(hex: 0xB05A7E),
         sidebarWoodDark: Color(hex: 0x7A3555),
+        sidebarText: Color(hex: 0xFFF4DF),
+        sidebarSecondary: Color(hex: 0xDECFB9),
         parchment: Color(hex: 0xFFF6F6),
         parchmentAlt: Color(hex: 0xF4E5E8),
         parchmentHeader: Color(hex: 0xFAEDF0),
@@ -140,6 +146,8 @@ extension Palette {
         sidebarWood: Color(hex: 0x1F1610),
         sidebarWoodLight: Color(hex: 0x281C10),
         sidebarWoodDark: Color(hex: 0x130D07),
+        sidebarText: Color(hex: 0xFFF4DF),
+        sidebarSecondary: Color(hex: 0xDECFB9),
         parchment: Color(hex: 0x29251F),
         parchmentAlt: Color(hex: 0x322D26),
         parchmentHeader: Color(hex: 0x2C2821),
@@ -165,6 +173,37 @@ extension Palette {
         stardewBlueText: Color(hex: 0x7EC8E3)
     )
 
+    static let rainyValley = Palette(
+        sidebarWood: Color(hex: 0x334859),
+        sidebarWoodLight: Color(hex: 0x4C6272),
+        sidebarWoodDark: Color(hex: 0x253947),
+        sidebarText: Color(hex: 0xF5F8F6),
+        sidebarSecondary: Color(hex: 0xD1DEDF),
+        parchment: Color(hex: 0xF1F4F3),
+        parchmentAlt: Color(hex: 0xE3EBEA),
+        parchmentHeader: Color(hex: 0xEAF0EF),
+        frameBorder: Color(hex: 0x8A9DA5),
+        frameBorderDark: Color(hex: 0x5F7482),
+        textDark: Color(hex: 0x243744),
+        textMedium: Color(hex: 0x3F535F),
+        textLight: Color(hex: 0x455B68),
+        textMuted: Color(hex: 0x4A606A),
+        accentGold: Color(hex: 0xCFDED3),
+        accentGoldBorder: Color(hex: 0x8AA18F),
+        accentGoldDark: Color(hex: 0x42624D),
+        actionInk: Color(hex: 0x325B43),
+        actionFill: Color(hex: 0x40634B),
+        toggleOff: Color(hex: 0x75868E),
+        stardewDivider: Color(hex: 0xB8C7C9),
+        rowEven: Color(hex: 0xF6F8F7),
+        rowOdd: Color(hex: 0xEFF3F2),
+        rowHover: Color(hex: 0xE4ECE9),
+        rowSelected: Color(hex: 0xD6E5D7),
+        tableHeader: Color(hex: 0xDFE8E7),
+        cardBorder: Color(hex: 0xB6C5C8),
+        stardewBlueText: Color(hex: 0x325E7B)
+    )
+
     /// Palette for the active theme, memoized so repeated color lookups during a
     /// render pass don't rebuild it. Rebuilds only when `AppTheme.current` differs
     /// from the last resolved theme.
@@ -178,6 +217,7 @@ extension Palette {
             case .stardew: cachedPalette = .stardew
             case .pink: cachedPalette = .pink
             case .night: cachedPalette = .night
+            case .rainyValley: cachedPalette = .rainyValley
             }
             cachedTheme = theme
         }
@@ -227,8 +267,8 @@ extension Color {
 
     static var actionInk: Color { Palette.current.actionInk }
     static var actionFill: Color { Palette.current.actionFill }
-    static let sidebarText = Color(hex: 0xFFF4DF)
-    static let sidebarSecondary = Color(hex: 0xDECFB9)
+    static var sidebarText: Color { Palette.current.sidebarText }
+    static var sidebarSecondary: Color { Palette.current.sidebarSecondary }
 
     // UI
     static var toggleOff: Color { Palette.current.toggleOff }

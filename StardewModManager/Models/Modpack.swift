@@ -35,6 +35,12 @@ enum ModpackSource: Codable, Hashable {
     case currentProfile
 }
 
+enum ModpackEmblem: String, CaseIterable {
+    case strawberry
+    case chicken
+    case wateringCan
+}
+
 struct Modpack: Codable, Identifiable, Hashable {
     let id: UUID
     var name: String
@@ -45,6 +51,13 @@ struct Modpack: Codable, Identifiable, Hashable {
     var bundleFolderName: String?
     let createdAt: Date
     var updatedAt: Date
+    // Keep unknown IDs intact when importing and sharing profiles from newer versions.
+    var emblemID: String?
+
+    var emblem: ModpackEmblem {
+        get { emblemID.flatMap(ModpackEmblem.init(rawValue:)) ?? .strawberry }
+        set { emblemID = newValue.rawValue }
+    }
 
     static func == (lhs: Modpack, rhs: Modpack) -> Bool {
         lhs.id == rhs.id

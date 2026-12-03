@@ -21,6 +21,7 @@ struct ShareableModpack: Codable {
     let modCount: Int
     let createdAt: Date
     let mods: [ShareableModpackMod]
+    var emblemID: String?
 
     struct ShareableModpackMod: Codable {
         let uniqueID: String
@@ -45,7 +46,8 @@ struct ShareableModpack: Codable {
                     version: entry.version,
                     nexusModID: entry.nexusModID
                 )
-            }
+            },
+            emblemID: modpack.emblemID
         )
     }
 
@@ -69,7 +71,8 @@ struct ShareableModpack: Codable {
             includesFiles: false,
             bundleFolderName: nil,
             createdAt: createdAt,
-            updatedAt: Date()
+            updatedAt: Date(),
+            emblemID: emblemID
         )
     }
 

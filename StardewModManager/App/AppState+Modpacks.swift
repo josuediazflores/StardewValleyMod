@@ -106,8 +106,8 @@ extension AppState {
         }
     }
 
-    func createModpackFromCurrentState(name: String, description: String) {
-        let modpack = ModpackService.createModpack(name: name, description: description, from: mods)
+    func createModpackFromCurrentState(name: String, description: String, emblem: ModpackEmblem = .strawberry) {
+        let modpack = ModpackService.createModpack(name: name, description: description, from: mods, emblem: emblem)
         do {
             try appendModpack(modpack, in: settings)
         } catch {
@@ -181,6 +181,13 @@ extension AppState {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func setModpackEmblem(_ emblem: ModpackEmblem, for modpack: Modpack) {
+        guard let index = modpacks.firstIndex(where: { $0.id == modpack.id }) else { return }
+        modpacks[index].emblem = emblem
+        modpacks[index].updatedAt = Date()
+        persistModpacks()
     }
 
     func renameModpack(_ modpack: Modpack, to newName: String) {

@@ -69,9 +69,19 @@ struct GeneralSettingsTab: View {
                     .foregroundStyle(Color.textDark)
                     .frame(width: 160, alignment: .leading)
 
-                StardewSegmentedPicker(selection: $settings.theme, label: { $0.displayName })
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(L.s("settings_theme"))
+                ViewThatFits(in: .horizontal) {
+                    StardewSegmentedPicker(selection: $settings.theme, label: { $0.displayName })
+                        .fixedSize()
+                    Picker(L.s("settings_theme"), selection: $settings.theme) {
+                        ForEach(AppTheme.allCases) { theme in
+                            Text(theme.displayName).tag(theme)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(L.s("settings_theme"))
 
                 Spacer()
             }

@@ -7,6 +7,65 @@ import XCTest
 /// assertions cover which mods end enabled / disabled / reported missing.
 final class ApplyModpackTests: StardewTestCase {
 
+    func testSwitchPreviewMatchesAppliedCopiesComponentsAndMissingMods() throws {
+        let keep = try installMod(baseDir: modsDir, folderName: "Keep", uniqueID: "test.dup", isEnabled: true)
+        let extra = try installMod(baseDir: modsDir, folderName: "Extra", uniqueID: "TEST.DUP", isEnabled: true)
+        let older = try installMod(baseDir: disabledDir, folderName: "Older", uniqueID: "test.core", version: "1.9",
+                                   isEnabled: false, updateKeys: ["Nexus:42"])
+        let newest = try installMod(baseDir: disabledDir, folderName: "Newest", uniqueID: "test.core", version: "1.10",
+                                    isEnabled: false, updateKeys: ["Nexus:42"])
+        let optional = try installMod(baseDir: modsDir, folderName: "Optional", uniqueID: "test.optional",
+                                      isEnabled: true, updateKeys: ["Nexus:42"])
+        let other = try installMod(baseDir: modsDir, folderName: "Other", uniqueID: "test.other", isEnabled: true)
+        let builtIn = try installMod(baseDir: modsDir, folderName: "Console", uniqueID: "SMAPI.ConsoleCommands", isEnabled: true)
+        let listing = ModpackEntry(uniqueID: "", name: "Collection", version: nil, nexusModID: 42,
+                                   nexusFileID: nil, isEnabled: true)
+        let missing = ModpackEntry(uniqueID: "test.missing", name: "Missing Mod", version: nil, nexusModID: nil,
+                                   nexusFileID: nil, isEnabled: true)
+        let absentDisabled = ModpackEntry(uniqueID: "test.absent", name: "Missing Optional", version: nil,
+                                          nexusModID: nil, nexusFileID: nil, isEnabled: false)
+        let entries = [listing, ModpackEntry(mod: optional, isEnabled: false), ModpackEntry(mod: keep, isEnabled: true),
+                       ModpackEntry(mod: builtIn, isEnabled: false), missing, absentDisabled]
+        let mods = [keep, keep, extra, older, newest, optional, other, builtIn]
+
+        let preview = ModpackService.plan(for: entries, mods: mods)
+        let enabling = preview.moves.filter(\.enable).map(\.mod.manifest.name)
+        let disabling = preview.moves.filter { !$0.enable }.map(\.mod.manifest.name)
+        XCTAssertEqual(enabling, ["Newest"])
+        XCTAssertEqual(disabling, ["Optional", "Extra", "Other"])
+        XCTAssertEqual(preview.missing.map(\.name), ["Missing Mod"])
+        XCTAssertEqual(preview.alreadyCorrect, 2)
+        XCTAssertTrue(exists(disabledDir.appending(path: "Newest")))
+        XCTAssertTrue(extra.isEnabled && optional.isEnabled && other.isEnabled && !newest.isEnabled)
+
+        let applied = try ModpackService.applyModpack(makeModpack(entries: entries), mods: mods, settings: settings)
+        XCTAssertTrue(applied.failures.isEmpty)
+        XCTAssertEqual(applied.enabled, enabling)
+        XCTAssertEqual(applied.disabled, disabling)
+        XCTAssertEqual(applied.missing, preview.missing)
+        XCTAssertTrue(keep.isEnabled && newest.isEnabled && builtIn.isEnabled && !older.isEnabled)
+        let reloaded = ModpackService.plan(for: entries, mods: mods)
+        XCTAssertTrue(reloaded.moves.isEmpty)
+        XCTAssertEqual(reloaded.missing, preview.missing)
+    }
+
+    func testVanillaPreviewOnlyDisablesEnabledUserMods() throws {
+        let on = try installMod(baseDir: modsDir, folderName: "On", uniqueID: "test.on", isEnabled: true)
+        let off = try installMod(baseDir: disabledDir, folderName: "Off", uniqueID: "test.off", isEnabled: false)
+        let builtIn = try installMod(baseDir: modsDir, folderName: "Console", uniqueID: "SMAPI.ConsoleCommands", isEnabled: true)
+        let mods = [on, off, on, builtIn]
+        let plan = ModpackService.plan(for: [], mods: mods)
+        XCTAssertEqual(plan.moves.map(\.mod.folderName), ["On"])
+        XCTAssertEqual(plan.moves.map(\.enable), [false])
+        XCTAssertTrue(plan.missing.isEmpty)
+
+        let applied = try ModpackService.apply(plan, settings: settings)
+        XCTAssertEqual(applied.disabled, ["On"])
+        XCTAssertTrue(applied.enabled.isEmpty && applied.failures.isEmpty)
+        XCTAssertTrue(builtIn.isEnabled && !off.isEnabled)
+        XCTAssertTrue(ModpackService.plan(for: [], mods: mods).moves.isEmpty)
+    }
+
     // MARK: - Basic matrix: enable listed, disable unlisted, report missing
 
     func testApplyEnablesDisablesAndReportsMissing() throws {

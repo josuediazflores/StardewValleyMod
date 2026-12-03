@@ -73,7 +73,7 @@ enum ModpackService {
 
     // MARK: - Create
 
-    static func createModpack(name: String, description: String, from mods: [Mod]) -> Modpack {
+    static func createModpack(name: String, description: String, from mods: [Mod], emblem: ModpackEmblem = .strawberry) -> Modpack {
         let entries = mods.filter { !$0.isBuiltIn }.map { mod in
             ModpackEntry(mod: mod, isEnabled: mod.isEnabled)
         }
@@ -88,7 +88,8 @@ enum ModpackService {
             includesFiles: false,
             bundleFolderName: nil,
             createdAt: now,
-            updatedAt: now
+            updatedAt: now,
+            emblemID: emblem.rawValue
         )
     }
 
@@ -96,6 +97,7 @@ enum ModpackService {
     /// A listing can contain several independent SMAPI mods. Explicit component
     /// entries take precedence when a player has customized the collection.
     static func resolvedEntries(_ entries: [ModpackEntry], mods: [Mod]) -> [ModpackEntry] {
+        guard !entries.isEmpty else { return [] }
         let byListing = Dictionary(grouping: mods.filter { $0.nexusModID != nil }, by: { $0.nexusModID! })
             .mapValues { listing in
                 Dictionary(grouping: listing, by: { $0.id.lowercased() }).values
@@ -148,81 +150,82 @@ enum ModpackService {
 
     // MARK: - Apply
 
-    static func applyModpack(_ modpack: Modpack, mods: [Mod], settings: AppSettings) throws -> ApplyResult {
-        try settings.requireGameFolder()
-        var enabledNames: [String] = []
-        var disabledNames: [String] = []
-        var missingEntries: [ModpackEntry] = []
-        var failures: [ApplyFailure] = []
+    struct ApplyPlan {
+        let entries: [ModpackEntry]
+        var moves: [(mod: Mod, enable: Bool)] = []
+        var missing: [ModpackEntry] = []
         var alreadyCorrect = 0
+    }
 
-        // Duplicate folders for the same mod can exist on disk (e.g. one enabled copy
-        // and one disabled copy), so track every instance per uniqueID. Keys are
-        // lowercased because SMAPI treats uniqueIDs case-insensitively.
-        let userMods = mods.filter { !$0.isBuiltIn }
+    /// Plans changes in execution order without moving folders or mutating installed mods.
+    static func plan(for entries: [ModpackEntry], mods: [Mod]) -> ApplyPlan {
+        // Distinct folders with one SMAPI ID are valid. A repeated reference still
+        // represents only one installed copy and must only be moved once.
+        var seen = Set<ObjectIdentifier>()
+        let userMods = mods.filter { !$0.isBuiltIn && seen.insert(ObjectIdentifier($0)).inserted }
         let modsByID = Dictionary(grouping: userMods, by: { $0.id.lowercased() })
-        let entries = resolvedEntries(modpack.entries, mods: mods)
-        let entryIDs = Set(entries.map { $0.uniqueID.lowercased() })
+        let builtIns = mods.filter(\.isBuiltIn)
+        var plan = ApplyPlan(entries: resolvedEntries(entries, mods: mods))
+        let entryIDs = Set(plan.entries.map { $0.uniqueID.lowercased() })
 
-        func disable(_ mod: Mod) {
+        for entry in plan.entries {
+            let id = entry.uniqueID.lowercased()
+            guard let matched = modsByID[id] else {
+                if builtIns.contains(where: { $0.id.caseInsensitiveCompare(entry.uniqueID) == .orderedSame }) {
+                    plan.alreadyCorrect += 1
+                } else if entry.isEnabled {
+                    plan.missing.append(entry)
+                }
+                continue
+            }
+
+            let enabledCopies = matched.filter(\.isEnabled)
+            if entry.isEnabled {
+                if !enabledCopies.isEmpty {
+                    // Retain the first enabled copy, even if another version is newer.
+                    plan.alreadyCorrect += 1
+                    plan.moves += enabledCopies.dropFirst().map { ($0, false) }
+                } else if let candidate = preferredCopy(matched) {
+                    plan.moves.append((candidate, true))
+                }
+            } else if enabledCopies.isEmpty {
+                plan.alreadyCorrect += 1
+            } else {
+                plan.moves += enabledCopies.map { ($0, false) }
+            }
+        }
+
+        for mod in userMods where mod.isEnabled && !entryIDs.contains(mod.id.lowercased()) {
+            plan.moves.append((mod, false))
+        }
+        return plan
+    }
+
+    static func applyModpack(_ modpack: Modpack, mods: [Mod], settings: AppSettings) throws -> ApplyResult {
+        try apply(plan(for: modpack.entries, mods: mods), settings: settings)
+    }
+
+    static func apply(_ plan: ApplyPlan, settings: AppSettings) throws -> ApplyResult {
+        try settings.requireGameFolder()
+        var enabled: [String] = []
+        var disabled: [String] = []
+        var failures: [ApplyFailure] = []
+        for (mod, enable) in plan.moves {
             do {
-                try ModManagementService.disableMod(mod, settings: settings)
-                disabledNames.append(mod.manifest.name)
+                if enable {
+                    try ModManagementService.enableMod(mod, settings: settings)
+                    enabled.append(mod.manifest.name)
+                } else {
+                    try ModManagementService.disableMod(mod, settings: settings)
+                    disabled.append(mod.manifest.name)
+                }
             } catch {
                 failures.append(ApplyFailure(name: mod.manifest.name, reason: error.localizedDescription))
             }
         }
 
-        // Process each entry in the modpack
-        for entry in entries {
-            guard let matched = modsByID[entry.uniqueID.lowercased()] else {
-                if mods.contains(where: { $0.isBuiltIn && $0.id.caseInsensitiveCompare(entry.uniqueID) == .orderedSame }) {
-                    alreadyCorrect += 1
-                } else if entry.isEnabled {
-                    // A profile listing an uninstalled mod as disabled is vacuously satisfied
-                    missingEntries.append(entry)
-                }
-                continue
-            }
-
-            if entry.isEnabled {
-                // Keep exactly one instance enabled; extra enabled copies get disabled
-                if let enabledInstance = matched.first(where: \.isEnabled) {
-                    alreadyCorrect += 1
-                    for extra in matched where extra !== enabledInstance && extra.isEnabled {
-                        disable(extra)
-                    }
-                } else if let candidate = preferredCopy(matched) {
-                    do {
-                        try ModManagementService.enableMod(candidate, settings: settings)
-                        enabledNames.append(candidate.manifest.name)
-                    } catch {
-                        failures.append(ApplyFailure(name: candidate.manifest.name, reason: error.localizedDescription))
-                    }
-                }
-            } else {
-                if matched.contains(where: \.isEnabled) {
-                    for instance in matched where instance.isEnabled {
-                        disable(instance)
-                    }
-                } else {
-                    alreadyCorrect += 1
-                }
-            }
-        }
-
-        // Disable mods not in the modpack (they're not part of this profile)
-        for mod in userMods where !entryIDs.contains(mod.id.lowercased()) && mod.isEnabled {
-            disable(mod)
-        }
-
-        return ApplyResult(
-            enabled: enabledNames,
-            disabled: disabledNames,
-            missing: missingEntries,
-            failures: failures,
-            alreadyCorrect: alreadyCorrect
-        )
+        return ApplyResult(enabled: enabled, disabled: disabled, missing: plan.missing,
+                           failures: failures, alreadyCorrect: plan.alreadyCorrect)
     }
 
     // MARK: - Delete
@@ -396,7 +399,8 @@ enum ModpackService {
                 includesFiles: decoded.includesFiles,
                 bundleFolderName: nil,
                 createdAt: decoded.createdAt,
-                updatedAt: decoded.updatedAt
+                updatedAt: decoded.updatedAt,
+                emblemID: decoded.emblemID
             )
         } catch let error as ModpackError {
             throw error
@@ -444,7 +448,8 @@ enum ModpackService {
                 includesFiles: decoded.includesFiles,
                 bundleFolderName: nil,
                 createdAt: decoded.createdAt,
-                updatedAt: decoded.updatedAt
+                updatedAt: decoded.updatedAt,
+                emblemID: decoded.emblemID
             )
         } else {
             // No modpack.json — create one from discovered mods

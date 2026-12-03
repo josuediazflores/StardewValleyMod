@@ -45,6 +45,9 @@
 
 /* Установленные моды */
 "installed_search" = "Поиск модов...";
+"installed_row_spacing" = "Интервал строк";
+"installed_rows_comfortable" = "Свободный";
+"installed_rows_compact" = "Компактный";
 "installed_import" = "Импорт";
 "installed_import_help" = "Импортировать ZIP-файлы модов";
 "installed_add_folder" = "Добавить папку";
@@ -92,6 +95,8 @@
 
 /* Модпак */
 "modpack_load_profile" = "Загрузить профиль";
+"modpack_switch_summary" = "Включить: %1$d · Отключить: %2$d · Не установлено: %3$d";
+"modpack_switch_no_changes" = "Без изменений";
 "modpack_share" = "Поделиться";
 "modpack_share_smm" = "Поделиться как .smm";
 "modpack_copy_clipboard" = "Скопировать в буфер обмена";
@@ -113,6 +118,10 @@
 
 /* Создание модпака */
 "modpack_create_title" = "Создать модпак";
+"modpack_emblem" = "Эмблема профиля";
+"modpack_emblem_strawberry" = "Клубника";
+"modpack_emblem_chicken" = "Курица";
+"modpack_emblem_watering_can" = "Лейка";
 "modpack_create_name" = "Название";
 "modpack_create_name_placeholder" = "Мой модпак";
 "modpack_create_description" = "Описание";
@@ -345,6 +354,7 @@
 "theme_stardew" = "Stardew";
 "theme_pink" = "Розовая";
 "theme_night" = "Ночная";
+"theme_rainy_valley" = "Дождливая долина";
 "settings_smapi_console" = "Консоль SMAPI при запуске";
 "file_picker_title" = "Выберите файл";
 "file_picker_subtitle" = "У этого мода несколько файлов. Выберите, какой установить.";

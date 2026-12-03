@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct InstalledModsView: View {
     @Environment(AppState.self) private var appState
+    @AppStorage(DefaultsKey.compactModRows) private var compactRows = false
     @State private var isBatchMode = false
     @State private var selectedFolders: Set<URL> = []
     @State private var showBatchDeleteConfirmation = false
@@ -195,6 +196,7 @@ struct InstalledModsView: View {
                                 VStack(spacing: 0) {
                                     InstalledModRow(
                                         mod: mod,
+                                        compactRows: compactRows,
                                         isBatchMode: isBatchMode,
                                         isSelected: selectedFolders.contains(mod.installationFolder),
                                         onToggleSelection: { toggleSelection(mod) }
@@ -389,8 +391,10 @@ struct InstalledModsView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.system(size: 11))
-                        Text(L.s("installed_update_count", appState.modUpdates.count))
-                            .font(.system(size: 13, weight: .medium))
+                        if !iconsOnly {
+                            Text(L.s("installed_update_count", appState.modUpdates.count))
+                                .font(.system(size: 13, weight: .medium))
+                        }
                     }
                     .foregroundStyle(Color.stardewBlueText)
                     .padding(.horizontal, 8)
@@ -401,17 +405,42 @@ struct InstalledModsView: View {
                 }
                 .buttonStyle(.plain)
                 .help(L.s("installed_update_filter_help"))
+                .accessibilityLabel(L.s("installed_update_count", appState.modUpdates.count))
                 .accessibilityHint(L.s("installed_update_filter_help"))
             } else if appState.isCheckingUpdates {
                 HStack(spacing: 4) {
                     ProgressView()
                         .scaleEffect(0.5)
                         .frame(width: 12, height: 12)
-                    Text(L.s("installed_checking"))
-                        .font(.system(size: 12))
+                    if !iconsOnly {
+                        Text(L.s("installed_checking"))
+                            .font(.system(size: 12))
+                    }
                 }
                 .foregroundStyle(Color.textMuted)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L.s("installed_checking"))
             }
+
+            Menu {
+                Picker(L.s("installed_row_spacing"), selection: $compactRows) {
+                    Text(L.s("installed_rows_comfortable")).tag(false)
+                    Text(L.s("installed_rows_compact")).tag(true)
+                }
+                .pickerStyle(.inline)
+            } label: {
+                if iconsOnly {
+                    Image(systemName: "list.bullet")
+                } else {
+                    Label(L.s("installed_row_spacing"), systemImage: "list.bullet")
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .foregroundStyle(Color.textDark)
+            .help(L.s("installed_row_spacing"))
+            .accessibilityLabel(L.s("installed_row_spacing"))
+            .accessibilityValue(L.s(compactRows ? "installed_rows_compact" : "installed_rows_comfortable"))
 
             Button {
                 appState.sortOption = appState.sortOption == .name ? .dateAdded : .name
@@ -616,6 +645,7 @@ struct InstalledModsView: View {
 private struct InstalledModRow: View {
     @Environment(AppState.self) private var appState
     let mod: Mod
+    let compactRows: Bool
     let isBatchMode: Bool
     let isSelected: Bool
     let onToggleSelection: () -> Void
@@ -662,8 +692,10 @@ private struct InstalledModRow: View {
                             .lineLimit(1)
                             .layoutPriority(1)
                             .help(mod.manifest.name)
+                            .accessibilityLabel(compactRows ? compactModLabel : mod.manifest.name)
+                            .accessibilityAddTraits(appState.selectedModFolder == mod.installationFolder && !isBatchMode ? .isSelected : [])
 
-                        if let folder = mod.subfolder {
+                        if !compactRows, let folder = mod.subfolder {
                             Text(folder)
                                 .font(.system(size: 11))
                                 .lineLimit(1)
@@ -692,10 +724,12 @@ private struct InstalledModRow: View {
                         }
                     }
 
-                    Text(mod.manifest.author)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.textMedium)
-                        .lineLimit(1)
+                    if !compactRows {
+                        Text(mod.manifest.author)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.textMedium)
+                            .lineLimit(1)
+                    }
                 }
             }
 
@@ -730,10 +764,13 @@ private struct InstalledModRow: View {
                         .buttonStyle(.plain)
                         .help(L.s("row_update_help"))
                         .accessibilityLabel(L.s("row_update_help"))
+                        .accessibilityValue(update.newVersion)
                     }
                 }
 
-                ModTypeLabel(type: mod.modType)
+                if !compactRows {
+                    ModTypeLabel(type: mod.modType)
+                }
             }
 
             // Enable/disable toggle (primary control). Hidden in batch mode and for
@@ -751,7 +788,7 @@ private struct InstalledModRow: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 9)
+        .padding(.vertical, compactRows ? 4 : 9)
         .opacity(isBatchMode && mod.isBuiltIn ? 0.75 : 1.0)
         .background(
             isBatchMode && isSelected
@@ -792,6 +829,12 @@ private struct InstalledModRow: View {
                 }
             }
         }
+    }
+
+    private var compactModLabel: String {
+        [mod.manifest.name, mod.subfolder, mod.manifest.author, mod.modType.displayName]
+            .compactMap { $0 }
+            .joined(separator: ", ")
     }
 
     private func toggleMod(_ mod: Mod) {

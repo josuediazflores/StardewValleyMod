@@ -4,6 +4,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     case stardew = "Stardew"
     case pink = "Pink"
     case night = "Night"
+    case rainyValley = "Rainy Valley"
 
     var id: String { rawValue }
 
@@ -12,6 +13,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .stardew: L.s("theme_stardew")
         case .pink: L.s("theme_pink")
         case .night: L.s("theme_night")
+        case .rainyValley: L.s("theme_rainy_valley")
         }
     }
 

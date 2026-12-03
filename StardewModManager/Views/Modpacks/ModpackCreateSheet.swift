@@ -6,6 +6,7 @@ struct ModpackCreateSheet: View {
 
     @State private var name = ""
     @State private var description = ""
+    @State private var emblem = ModpackEmblem.strawberry
 
     private var enabledCount: Int {
         appState.mods.filter { $0.isEnabled }.count
@@ -48,6 +49,35 @@ struct ModpackCreateSheet: View {
                         .textFieldStyle(.roundedBorder)
                 }
 
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L.s("modpack_emblem"))
+                        .font(.stardew(size: 16))
+                        .foregroundStyle(Color.textDark)
+                    HStack(spacing: 8) {
+                        ForEach(ModpackEmblem.allCases, id: \.self) { option in
+                            Button {
+                                emblem = option
+                            } label: {
+                                ModpackEmblemView(emblem: option)
+                                    .padding(5)
+                                    .background(Color.parchmentAlt, in: RoundedRectangle(cornerRadius: 5))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 5)
+                                            .strokeBorder(emblem == option ? Color.actionInk : Color.cardBorder,
+                                                          lineWidth: emblem == option ? 2 : 1)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(option.displayName)
+                            .accessibilityAddTraits(emblem == option ? .isSelected : [])
+                            .help(option.displayName)
+                        }
+                        Text(emblem.displayName)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.textMedium)
+                    }
+                }
+
                 // Preview
                 Text(L.s("modpack_create_preview", enabledCount, disabledCount))
                     .font(.stardew(size: 14))
@@ -82,7 +112,8 @@ struct ModpackCreateSheet: View {
                 Button {
                     appState.createModpackFromCurrentState(
                         name: name.trimmingCharacters(in: .whitespaces),
-                        description: description.trimmingCharacters(in: .whitespaces)
+                        description: description.trimmingCharacters(in: .whitespaces),
+                        emblem: emblem
                     )
                     dismiss()
                 } label: {
@@ -99,7 +130,8 @@ struct ModpackCreateSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 420, height: 340)
+        .frame(width: 420)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color.parchment)
     }
 }

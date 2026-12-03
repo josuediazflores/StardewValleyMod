@@ -19,8 +19,11 @@ struct ExpandableModpackCardView: View {
     @State private var searchText = ""
 
     var body: some View {
+        let plan = ModpackService.plan(for: modpack.entries, mods: appState.mods)
         VStack(alignment: .leading, spacing: 0) {
-            cardHeader
+            cardHeader(entries: plan.entries)
+            ProfileSwitchPreview(plan: plan)
+                .background(isExpanded ? Color.parchmentAlt : Color.parchment)
             if isExpanded {
                 entryControls
                 if isBatchMode {
@@ -35,8 +38,7 @@ struct ExpandableModpackCardView: View {
         }
     }
 
-    private var cardHeader: some View {
-        let entries = appState.resolvedProfile(modpack).entries
+    private func cardHeader(entries: [ModpackEntry]) -> some View {
         let enabledCount = entries.filter(\.isEnabled).count
         let count = L.s("modpack_mods_count", entries.count)
         return HStack(spacing: 10) {
@@ -47,8 +49,9 @@ struct ExpandableModpackCardView: View {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(isExpanded ? Color.actionInk : Color.textMedium)
-                        .frame(width: 18)
+                        .frame(width: 10)
                         .accessibilityHidden(true)
+                    ModpackEmblemView(emblem: modpack.emblem)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(modpack.name)
                             .font(.system(size: 15, weight: .semibold))
@@ -88,6 +91,16 @@ struct ExpandableModpackCardView: View {
                     isBatchMode = true
                     selectedEntryIDs.removeAll()
                 }
+                Picker(L.s("modpack_emblem"), selection: Binding(
+                    get: { modpack.emblem },
+                    set: { appState.setModpackEmblem($0, for: modpack) }
+                )) {
+                    ForEach(ModpackEmblem.allCases, id: \.self) { option in
+                        Label { Text(option.displayName) } icon: { option.image }
+                            .tag(option)
+                    }
+                }
+                .pickerStyle(.menu)
                 Section(L.s("modpack_share")) {
                     Button(L.s("modpack_share_smm"), action: onShareSMM)
                     Button(L.s("modpack_copy_clipboard"), action: onCopyClipboard)

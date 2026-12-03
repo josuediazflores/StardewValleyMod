@@ -45,6 +45,9 @@
 
 /* 설치된 모드 */
 "installed_search" = "모드 검색...";
+"installed_row_spacing" = "행 간격";
+"installed_rows_comfortable" = "넓게";
+"installed_rows_compact" = "촘촘하게";
 "installed_import" = "가져오기";
 "installed_import_help" = "모드 ZIP 파일 가져오기";
 "installed_add_folder" = "폴더 추가";
@@ -92,6 +95,8 @@
 
 /* 모드팩 */
 "modpack_load_profile" = "프로필 불러오기";
+"modpack_switch_summary" = "활성화 %1$d개 · 비활성화 %2$d개 · 미설치 %3$d개";
+"modpack_switch_no_changes" = "변경 사항 없음";
 "modpack_share" = "공유";
 "modpack_share_smm" = ".smm으로 공유";
 "modpack_copy_clipboard" = "클립보드에 복사";
@@ -113,6 +118,10 @@
 
 /* 모드팩 만들기 */
 "modpack_create_title" = "모드팩 만들기";
+"modpack_emblem" = "프로필 아이콘";
+"modpack_emblem_strawberry" = "딸기";
+"modpack_emblem_chicken" = "닭";
+"modpack_emblem_watering_can" = "물뿌리개";
 "modpack_create_name" = "이름";
 "modpack_create_name_placeholder" = "내 모드팩";
 "modpack_create_description" = "설명";
@@ -345,6 +354,7 @@
 "theme_stardew" = "Stardew";
 "theme_pink" = "핑크";
 "theme_night" = "나이트";
+"theme_rainy_valley" = "비 내리는 계곡";
 "settings_smapi_console" = "실행 시 SMAPI 콘솔 표시";
 "file_picker_title" = "파일 선택";
 "file_picker_subtitle" = "이 모드에는 여러 파일이 있습니다. 설치할 파일을 선택하세요.";
