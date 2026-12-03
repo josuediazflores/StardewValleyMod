@@ -80,9 +80,7 @@ struct NexusBrowseView: View {
                         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.cardBorder, lineWidth: 1) }
 
                         Button(L.s("nexus_search_button"), action: search)
-                            .buttonStyle(.borderedProminent)
-                            .foregroundStyle(.white)
-                            .tint(Color.actionFill)
+                            .buttonStyle(StardewPrimaryButtonStyle())
                             .disabled(appState.trimmedNexusSearchText.isEmpty)
                     }
                     .padding(.horizontal, 20)

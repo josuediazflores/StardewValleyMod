@@ -23,7 +23,7 @@ struct NexusModCardView: View {
                     Text(summary)
                         .font(.system(size: 13))
                         .foregroundStyle(Color.textDark)
-                        .lineLimit(2)
+                        .lineLimit(2, reservesSpace: true)
                 }
                 if mod.updatedAt != nil || mod.createdAt != nil || mod.modDownloads != nil || mod.endorsementCount != nil {
                     Divider().overlay(Color.stardewDivider)
@@ -53,17 +53,19 @@ struct NexusModCardView: View {
     }
 
     private var thumbnail: some View {
-        Rectangle()
-            .fill(Color.parchmentHeader)
+        let url = mod.pictureUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) }
+        return Color.parchmentHeader
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .frame(maxHeight: url == nil ? 64 : nil)
+            .frame(maxWidth: .infinity)
+            .background(Color.parchmentHeader)
             .overlay {
-                AsyncImage(url: mod.pictureUrl.flatMap { URL(string: $0) }) { phase in
+                AsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {
-                        Image(systemName: "photo")
-                            .font(.title2)
-                            .foregroundStyle(Color.textMedium)
+                        JunimoIcon(name: "Junimo_Green", size: 26)
+                            .accessibilityHidden(true)
                     }
                 }
             }

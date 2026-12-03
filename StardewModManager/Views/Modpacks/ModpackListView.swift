@@ -122,10 +122,8 @@ struct ModpackListView: View {
                 showCreateSheet = true
             } label: {
                 Label(L.s("modpack_create_title"), systemImage: "plus")
-                    .foregroundStyle(.white)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.actionFill)
+            .buttonStyle(StardewPrimaryButtonStyle())
 
             Menu {
                 Button(L.s("modpack_list_from_file")) { importFromFile() }

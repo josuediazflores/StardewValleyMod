@@ -253,6 +253,28 @@ extension Color {
     }
 }
 
+struct StardewPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5)
+        configuration.label
+            .foregroundStyle(isEnabled ? Color.white : Color.textMuted)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 24)
+            .background {
+                shape.fill(isEnabled ? Color.actionFill : Color.tableHeader)
+                    .overlay {
+                        if isEnabled && configuration.isPressed {
+                            shape.fill(.black.opacity(0.16))
+                        }
+                    }
+            }
+            .contentShape(shape)
+            .contentShape(.focusEffect, shape)
+    }
+}
+
 // MARK: - Stardew Toggle Style
 
 struct StardewToggleStyle: ToggleStyle {
