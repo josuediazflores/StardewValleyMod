@@ -1,10 +1,12 @@
 # Stardew Mod Manager
 
+![ModDew Valley · Mod Manager for macOS](screenshots/banner.png)
+
 A native macOS mod manager for Stardew Valley with Nexus Mods integration, modpack profiles, and a Stardew-themed UI.
 
 [![Download for macOS](https://img.shields.io/github/v/release/josuediazflores/StardewValleyMod?label=Download%20for%20macOS&style=for-the-badge&color=5D8A3C)](https://github.com/josuediazflores/StardewValleyMod/releases/latest/download/Stardew.Mod.Manager.zip)
 
-> **Requires macOS 14 or later.** The published v2.2.0 download requires Apple Silicon. Builds from this branch support Apple Silicon and Intel. Install [SMAPI](https://smapi.io) from the app during setup to play with mods.
+> **Requires macOS 14 or later.** The v2.2.1 download runs on Apple silicon and Intel Macs. Install [SMAPI](https://smapi.io) from the app during setup to play with mods.
 
 ---
 
@@ -13,15 +15,9 @@ A native macOS mod manager for Stardew Valley with Nexus Mods integration, modpa
 1. Click the **Download for macOS** button above
 2. Unzip the downloaded file
 3. Drag `Stardew Mod Manager.app` to your Applications folder
-4. Open it — future updates install automatically from within the app
+4. Open Stardew Mod Manager. You can update it from within the app.
 
-Notarized releases open normally with no extra steps.
-
-> **Older or unsigned builds only:** if macOS says the app "is damaged and can't be opened," you have an un-notarized build. Clear the quarantine flag, then reopen:
-> ```bash
-> xattr -cr ~/Downloads/Stardew\ Mod\ Manager.app
-> ```
-> (Adjust the path if you unzipped it elsewhere.) This step is **not** needed for notarized releases.
+> **Gatekeeper may block v2.2.1 on first launch.** This build is ad hoc signed and has no Apple notarization. See [Apple’s guide to app security warnings](https://support.apple.com/en-us/102445).
 
 ---
 
@@ -58,14 +54,19 @@ Notarized releases open normally with no extra steps.
 
 ## Screenshots
 
-### Modpack Profiles
-![Modpacks](screenshots/modpacks.png)
+These screenshots show v2.2.1 on macOS. The mod library and co-op profile use sample mods.
 
 ### Installed Mods
-![Mods](screenshots/mods.png)
+
+![Juniper Farm Signs selected in the mod library, with its Valley Almanac dependency visible in the inspector](screenshots/mods.png)
+
+### Modpack Profiles
+
+![Co-op Weekends profile expanded with four of nine mods enabled](screenshots/modpacks.png)
 
 ### Browse Nexus
-![Browse Nexus](screenshots/nexus.png)
+
+![Nexus Essentials showing Content Patcher, Generic Mod Config Menu, Automate, and Lookup Anything](screenshots/nexus.png)
 
 ---
 
